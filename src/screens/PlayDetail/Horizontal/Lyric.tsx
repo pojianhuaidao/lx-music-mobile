@@ -440,15 +440,30 @@ export default (props?: { lineColors?: LyricColorOverride }) => {
 
   const winSize = useWindowSize()
   // 窗口尺寸变化（全屏 ↔ 系统虚拟 PiP、分屏、旋屏）后行高与可视高度都会变，
-  // 需要按新高度重新对齐当前播放行，否则滚动基准仍是旧尺寸，看起来像「歌词不再跟随」
+  // 需要按新高度重新对齐当前播放行，否则滚动基准仍是旧尺寸，看起来像「歌词不再跟随」。
+  // 改为 300ms 防抖合并：窗口过渡期内尺寸会连续变化，逐次对齐会让歌词反复重定位，
+  // 表现为画面抖动；滚动动画进行中（scrollCancelRef 非空）不逐次打断，等动画结束后
+  // 只做一次最终对齐。
   useEffect(() => {
     if (!flatListRef.current) return
     // 用户正在手动浏览歌词时不要抢滚动
     if (isPauseScrollRef.current) return
-    const timer = setTimeout(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let attempts = 0
+    const tryAlign = () => {
+      if (!flatListRef.current || isPauseScrollRef.current) return
+      if (scrollCancelRef.current && attempts < 4) {
+        // 滚动动画进行中：不打断动画，等动画结束后再做一次最终对齐
+        attempts++
+        timer = setTimeout(tryAlign, 300)
+        return
+      }
       handleScrollToActive()
-    }, 120)
-    return () => clearTimeout(timer)
+    }
+    timer = setTimeout(tryAlign, 300)
+    return () => {
+      if (timer) clearTimeout(timer)
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [winSize.width, winSize.height])
 

@@ -18,6 +18,10 @@ public class MainActivity extends NavigationActivity {
   // 首次 onResume 属于正常启动，不参与补刷（避免首帧多做一次图层重建）
   private boolean isFirstResume = true;
 
+  // 首次 onNewIntent 同样属于启动阶段（部分车机 ROM 冷启动即回调 onNewIntent），
+  // 跳过可避免刚出首帧就进入补刷批次，消除全屏启动后 1-2 秒的画面抖动
+  private boolean isFirstIntent = true;
+
   /**
    * 统一延迟补刷：同一次前台恢复中 onNewIntent / onMultiWindowModeChanged 可能接连触发，
    * 先 removeCallbacks 合并为一次批次，配合 JS 层 refreshOnForeground 防抖，避免两次刷新导致
@@ -26,9 +30,11 @@ public class MainActivity extends NavigationActivity {
    * 系统小窗（尤其是车机虚拟 PiP）的窗口 Surface 尺寸是分阶段收敛的：系统先给一个过渡尺寸，
    * 过渡动画结束后才稳定。原来只在 500ms 补刷一次，很容易落在过渡帧上，
    * 之后再没有任何重绘，小窗里就会一直停留在旧画面（画面不跟随当前状态）。
-   * 因此在多个时间点各补刷一次：首段用于快速换帧，末段保证过渡结束后按最终尺寸重新布局。
+   * 因此保留两段补刷：首段用于快速换帧，末段保证过渡结束后按最终尺寸重新布局。
+   * 段数从 4 段收敛为 2 段：多段补刷会在全屏启动后 1-2 秒内连续重建布局，
+   * 正是车机全屏启动画面抖动的直接来源。
    */
-  private static final long[] REFRESH_DELAYS = { 160L, 480L, 900L, 1600L };
+  private static final long[] REFRESH_DELAYS = { 160L, 700L };
 
   private final Runnable delayedRefreshRunnable = new Runnable() {
     @Override
@@ -82,6 +88,12 @@ public class MainActivity extends NavigationActivity {
   public void onNewIntent(Intent intent) {
     super.onNewIntent(intent);
     if (intent == null) return;
+    if (isFirstIntent) {
+      // 冷启动阶段部分车机 ROM 会立刻复用 Activity 并回调 onNewIntent，
+      // 此时首帧尚未稳定，跳过本次补刷（与 onResume 的 isFirstResume 一致）
+      isFirstIntent = false;
+      return;
+    }
     scheduleDelayedRefresh();
   }
 
@@ -165,8 +177,9 @@ public class MainActivity extends NavigationActivity {
 
   /**
    * 强制窗口内容重新测量、布局并绘制一次，触发 Surface 提交新帧。
-   * 车机 ROM 的小窗会缓存上一帧画面，仅 requestLayout/invalidate 在部分机型上
-   * 不足以让小窗刷新，这里额外重建一次根容器图层，丢弃系统缓存的旧帧。
+   * 注意：这里不再做 setLayerType(HARDWARE→NONE) 图层切换。图层切换会让整棵视图树
+   * 重建渲染层，在车机全屏启动阶段表现为整屏画面抖动 1-2 秒；
+   * 只保留 forceLayout/requestLayout/invalidate 组合已足够唤醒重新布局与提交新帧。
    */
   private void forceRedrawRootView() {
     try {
@@ -190,16 +203,10 @@ public class MainActivity extends NavigationActivity {
             if (!contentView.isAttachedToWindow()) return;
             contentView.forceLayout();
             contentView.requestLayout();
-            contentView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null);
-            contentView.post(() -> {
-              try {
-                contentView.setLayerType(android.view.View.LAYER_TYPE_NONE, null);
-              } catch (Exception ignored) {
-                // 恢复默认图层失败不影响已提交的画面
-              }
-            });
+            contentView.invalidate();
+            contentView.postInvalidateOnAnimation();
           } catch (Exception ignored) {
-            // 图层重建失败时保持上面已触发的普通重绘
+            // 补充重绘失败时保持上面已触发的普通重绘
           }
         });
       }

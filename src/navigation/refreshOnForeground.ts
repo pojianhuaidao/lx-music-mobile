@@ -6,7 +6,19 @@ import { windowSizeTools } from '@/utils/windowSizeTools'
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let sampleTimers: Array<ReturnType<typeof setTimeout>> = []
 
-const dispatchTick = (tick: number) => {
+/**
+ * 同一次刷新的节流窗口（ms）：onNewIntent / onMultiWindowModeChanged / onResume / AppState
+ * 在启动阶段可能接连触发，多次下发 updateProps 会让整棵界面在 1-2 秒内反复重渲染，
+ * 表现为车机全屏启动时画面抖动。窗口内的重复下发直接丢弃，只保留第一次。
+ */
+const DISPATCH_THROTTLE_MS = 600
+
+let lastDispatchTime = 0
+
+const dispatchTick = (tick: number, force = false) => {
+  const now = Date.now()
+  if (!force && now - lastDispatchTime < DISPATCH_THROTTLE_MS) return
+  lastDispatchTime = now
   const ids = Object.values(commonState.componentIds).filter(Boolean)
   if (!ids.length) return
   for (const componentId of ids) {
@@ -23,9 +35,10 @@ const dispatchTick = (tick: number) => {
 /**
  * 小窗 Surface 的尺寸是分阶段收敛的：系统先给一个过渡尺寸，过渡动画结束后才稳定。
  * 只在某一个时间点采样，经常取到过渡值，小窗里就会保持按全屏尺寸布局的旧画面。
- * 因此在多个时间点重复采样，检测到尺寸真正变化后再补一次重渲染。
+ * 因此在过渡结束前后各采样一次即可。采样次数从 4 次收敛为 2 次：
+ * 过度采样会在动画过程中反复重渲染，是启动抖动与掉帧的来源之一。
  */
-const REFRESH_SAMPLE_DELAYS = [120, 320, 700, 1400]
+const REFRESH_SAMPLE_DELAYS = [200, 700]
 
 const clearSampleTimers = () => {
   for (const timer of sampleTimers) clearTimeout(timer)
@@ -34,9 +47,9 @@ const clearSampleTimers = () => {
 
 const runSample = (force: boolean) => {
   void windowSizeTools.refresh(force).then(({ changed }) => {
-    if (force || changed) dispatchTick(Date.now())
+    if (force || changed) dispatchTick(Date.now(), force)
   }).catch(() => {
-    if (force) dispatchTick(Date.now())
+    if (force) dispatchTick(Date.now(), true)
   })
 }
 

@@ -150,9 +150,8 @@ const createStyles = (skinPalette: KugouPalette, skinOn: KugouOnColor, metrics: 
       alignItems: 'center',
       height: barH,
       paddingHorizontal: sz(scaleSizeW(14)),
-      backgroundColor: skinPalette.nowPlayingBg,
-      borderTopLeftRadius: sz(scaleSizeW(14)),
-      borderTopRightRadius: sz(scaleSizeW(14)),
+      // 迷你播放条改为透明悬浮：不再铺整片底色，只保留封面/文字/按钮/细进度条浮在页面背景上
+      backgroundColor: 'transparent',
       overflow: 'hidden',
     },
     main: {

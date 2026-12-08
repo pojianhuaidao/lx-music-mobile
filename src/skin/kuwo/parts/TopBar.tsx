@@ -61,10 +61,6 @@ export default memo(({ activeId, isHome, onOpen, onHome }: TopBarProps) => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.brand}>
-        <Text size={16} color={skinPalette.textPrimary} style={styles.brandText}>洛雪音乐</Text>
-        <View style={styles.brandDot} />
-      </View>
       <ScrollView
         style={styles.tabs}
         contentContainerStyle={[styles.tabsContent, { width: tabLayout.contentWidth }]}
@@ -127,23 +123,7 @@ const createStyles = (skinPalette: SkinPalette, skinOn: KuwoOnColor) => createSt
     borderRadius: skinPalette.radius,
     marginBottom: scaleSizeH(8),
   },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    marginRight: scaleSizeW(12),
-  },
-  brandText: {
-    fontWeight: 'bold',
-  },
-  brandDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginLeft: 2,
-    marginBottom: 4,
-    backgroundColor: skinPalette.brand,
-  },
-  // 导航条容器：占满品牌区与右侧按钮之间的剩余宽度，内容超出即可横向滚动
+  // 导航条容器：占满左侧与右侧按钮之间的剩余宽度，内容超出即可横向滚动
   // 不固定高度（按内容自适应），避免极端缩放下导航项在垂直方向被裁
   tabs: {
     flex: 1,

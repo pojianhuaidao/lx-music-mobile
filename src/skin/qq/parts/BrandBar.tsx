@@ -54,11 +54,6 @@ export default memo(({ activeId, compact = false, onOpen }: BrandBarProps) => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.brand}>
-        <View style={styles.brandMark} />
-        <Text size={compact ? 19 : 17} color={skinPalette.brand} style={styles.brandText}>QQ音乐</Text>
-        <Text size={10} color={skinPalette.textSecondary} style={styles.brandSub}>车机版</Text>
-      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -107,27 +102,7 @@ const createStyles = (skinPalette: SkinPalette, skinOn: QqOnColor, compact: bool
     alignItems: 'center',
     paddingHorizontal: scaleSizeW(compact ? 16 : 14),
     height: scaleSizeH(compact ? 52 : 46),
-  },
-  brand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: scaleSizeW(14),
-  },
-  brandMark: {
-    width: scaleSizeW(4),
-    height: scaleSizeH(compact ? 18 : 16),
-    borderRadius: 2,
-    backgroundColor: skinPalette.brandAlt,
-    marginRight: scaleSizeW(7),
-  },
-  brandText: {
-    fontWeight: '700',
-  },
-  brandSub: {
-    marginLeft: scaleSizeW(6),
-    marginTop: scaleSizeH(4),
-  },
-  // 导航条容器：占满品牌区与右侧按钮之间的剩余宽度，内容超出即可横向滚动
+  },  // 导航条容器：占满左侧与右侧按钮之间的剩余宽度，内容超出即可横向滚动
   // 不固定高度（按内容自适应），避免极端缩放下导航项在垂直方向被裁
   tabScroll: {
     flex: 1,

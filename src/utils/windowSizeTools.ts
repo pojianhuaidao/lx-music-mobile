@@ -27,12 +27,27 @@ export const getWindowSizeFromDimensions = () => {
   }
 }
 
+/**
+ * 尺寸稳定窗口（ms）：车机进出小窗 / 全屏启动阶段，ROM 分阶段收敛窗口尺寸并连续触发
+ * onLayout 与 configuration 变化。若每来一个尺寸就广播一次，所有 useWindowSize 订阅者
+ * 会在几百毫秒内连续重排多次，表现为启动后 1-2 秒的画面抖动。
+ * 这里把广播合并到「最后一次变化后 350ms」，只把最终收敛值下发一次。
+ */
+const STABLE_WINDOW_MS = 350
+
+/**
+ * 原生尺寸校正容差（dp）：原生窗口尺寸与 Dimensions 结果相差 2dp 以内视为同一尺寸，
+ * 不再二次广播，避免同一次刷新连推两个尺寸。
+ */
+const NATIVE_CORRECTION_TOLERANCE = 2
+
 export const windowSizeTools = {
   size: {
     width: 0,
     height: 0,
   },
   listeners: [] as SizeHandler[],
+  stableTimer: null as ReturnType<typeof setTimeout> | null,
   getSize() {
     return this.size
   },
@@ -43,11 +58,41 @@ export const windowSizeTools = {
       this.listeners.splice(this.listeners.indexOf(handler), 1)
     }
   },
+  /** 立即向所有订阅者广播当前尺寸 */
+  broadcast() {
+    for (const handler of [...this.listeners]) {
+      try {
+        handler(this.size)
+      } catch (err) {
+        console.error('[windowSizeTools] size handler error', err)
+      }
+    }
+  },
+  /** 清除待广播的稳定窗口计时器 */
+  clearStableTimer() {
+    if (this.stableTimer) {
+      clearTimeout(this.stableTimer)
+      this.stableTimer = null
+    }
+  },
+  /**
+   * 稳定窗口内只保留最终收敛值：每次尺寸变化都重置计时器，
+   * 350ms 内没有新变化才把当前尺寸（即最终值）广播出去一次。
+   */
+  scheduleBroadcast() {
+    this.clearStableTimer()
+    this.stableTimer = setTimeout(() => {
+      this.stableTimer = null
+      this.broadcast()
+    }, STABLE_WINDOW_MS)
+  },
   /**
    * 应用一次尺寸。尺寸未变化时默认不广播；
-   * force 为 true 时即使尺寸完全相同也强制广播一次，用于
+   * force 为 true 时即使尺寸完全相同也立即强制广播一次，用于
    * 全屏 → 系统虚拟 PiP 这类「尺寸数值恰好相同、但窗口 Surface 已换帧」的场景，
    * 否则订阅者（useWindowSize）收不到通知，界面会停留在旧布局。
+   * 非强制场景下 this.size 立即更新（pixelRatio 等同步读取立即生效），
+   * 但广播推迟到稳定窗口结束，避免过渡期逐次广播造成布局抖动。
    * @returns 是否发生了实际更新
    */
   applySize(size: { width: number, height: number }, force = false) {
@@ -56,12 +101,11 @@ export const windowSizeTools = {
     if (!width || !height) return false
     if (!force && this.size.width === width && this.size.height === height) return false
     this.size = { width, height }
-    for (const handler of [...this.listeners]) {
-      try {
-        handler(this.size)
-      } catch (err) {
-        console.error('[windowSizeTools] size handler error', err)
-      }
+    if (force) {
+      this.clearStableTimer()
+      this.broadcast()
+    } else {
+      this.scheduleBroadcast()
     }
     return true
   },
@@ -71,6 +115,7 @@ export const windowSizeTools = {
    * 使用 Dimensions 同步取值：它直接反映当前 configuration，
    * 不存在异步桥延迟，也不会因 ROM 未派发 change 事件而取到旧值；
    * 随后再用原生窗口尺寸做一次校正，覆盖 ROM 只改 Surface 不改 configuration 的情况。
+   * 校正仅在差值超过 2dp 时才应用，避免同一次刷新连推两个尺寸。
    * @param force 是否强制广播（尺寸未变化也广播）
    */
   async refresh(force = false) {
@@ -79,9 +124,12 @@ export const windowSizeTools = {
     // 原生侧窗口尺寸可能已经变化而 Dimensions 尚未同步（PiP 过渡期间）
     try {
       const nativeSize = await getWindowSize()
-      if (nativeSize.width && nativeSize.height &&
-        (Math.round(nativeSize.width) !== this.size.width || Math.round(nativeSize.height) !== this.size.height)) {
-        changed = this.applySize(nativeSize, force) || changed
+      if (nativeSize.width && nativeSize.height) {
+        const diffWidth = Math.abs(Math.round(nativeSize.width) - this.size.width)
+        const diffHeight = Math.abs(Math.round(nativeSize.height) - this.size.height)
+        if (diffWidth > NATIVE_CORRECTION_TOLERANCE || diffHeight > NATIVE_CORRECTION_TOLERANCE) {
+          changed = this.applySize(nativeSize, force) || changed
+        }
       }
     } catch {
       // 原生取值失败时以 Dimensions 结果为准
