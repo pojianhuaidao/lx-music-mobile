@@ -4,8 +4,9 @@ import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { type LocalMusicInfo } from '@/store/local/state'
+import { getRowHeight } from '@/utils/pixelRatio'
 
-export const ITEM_HEIGHT = 56
+export const ITEM_HEIGHT = getRowHeight(56, [15, 12], 2)
 
 interface Props {
   item: LocalMusicInfo

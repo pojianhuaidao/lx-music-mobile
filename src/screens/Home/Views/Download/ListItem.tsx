@@ -4,12 +4,12 @@ import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
-import { scaleSizeH } from '@/utils/pixelRatio'
+import { scaleSizeH, getRowHeight } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import Badge from '@/components/common/Badge'
 import { useI18n } from '@/lang'
 
-export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+export const ITEM_HEIGHT = getRowHeight(LIST_ITEM_HEIGHT, [15, 11], 2)
 
 export default memo(({ item, index, isMultiSelectMode, isSelected, onPress, onLongPress, onShowMenu }: {
   item: LX.Download.ListItem
