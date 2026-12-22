@@ -10,6 +10,7 @@ import { throttle } from './common'
 const fontSizeKey = storageDataPrefix.fontSize
 const themeKey = storageDataPrefix.theme
 const playInfoStorageKey = storageDataPrefix.playInfo
+const pendingOnlinePlayInfoKey = storageDataPrefix.pendingOnlinePlayInfo
 const userListKey = storageDataPrefix.userList
 const viewPrevStateKey = storageDataPrefix.viewPrevState
 const listScrollPositionKey = storageDataPrefix.listScrollPosition
@@ -391,6 +392,19 @@ export const savePlayInfo = async(playInfo: LX.Player.SavedPlayInfo) => {
 // 获取上次关闭时的当前歌曲播放信息
 export const getPlayInfo = async() => {
   return getData<LX.Player.SavedPlayInfo | null>(playInfoStorageKey)
+}
+
+// 保存自动切换到本地列表前的在线播放信息，用于重启后恢复
+export const savePendingOnlinePlayInfo = async(playInfo: LX.Player.SavedPlayInfo) => {
+  return saveData(pendingOnlinePlayInfoKey, playInfo)
+}
+// 获取待恢复的在线播放信息
+export const getPendingOnlinePlayInfo = async() => {
+  return getData<LX.Player.SavedPlayInfo | null>(pendingOnlinePlayInfoKey)
+}
+// 移除待恢复的在线播放信息
+export const removePendingOnlinePlayInfo = async() => {
+  return removeData(pendingOnlinePlayInfoKey)
 }
 
 let selectedManagedFolder: string | null = ''

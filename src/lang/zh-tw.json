@@ -431,6 +431,8 @@
   "setting_player": "播放設定",
   "setting_player_save_play_time": "記住播放進度",
   "setting_player_auto_switch_source": "播放失敗自動換源",
+  "setting_player_auto_switch_to_local": "自動切換",
+  "setting_player_auto_switch_to_local_tip": "線上歌曲 20 秒內未能播放時，自動切換到本地列表播放；未掃描本地音樂時該開關不生效；重啟應用後恢復原來的線上列表",
   "toggle_source_auto_tip": "播放逾時，正在切換音源...",
   "auto_switch_source_failed": "自動換源失敗，即將切換下一首",
   "setting_search": "搜尋設定",

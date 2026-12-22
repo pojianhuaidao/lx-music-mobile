@@ -219,6 +219,11 @@ declare global {
       'player.autoSwitchSource': boolean
 
       /**
+       * 在线歌曲超时未播放时自动切换到本地列表
+       */
+      'player.isAutoSwitchToLocal': boolean
+
+      /**
        * 播放详情页-是否缩放当前播放的歌词行
        */
       // 'playDetail.isZoomActiveLrc': boolean

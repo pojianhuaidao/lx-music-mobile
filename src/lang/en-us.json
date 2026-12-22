@@ -431,6 +431,8 @@
   "setting_player": "Playback",
   "setting_player_save_play_time": "Remember playback progress",
   "setting_player_auto_switch_source": "Auto switch source on playback failure",
+  "setting_player_auto_switch_to_local": "Auto switch to local",
+  "setting_player_auto_switch_to_local_tip": "When an online song fails to play within 20 seconds, automatically switch to the local list. This switch does not take effect if local music has not been scanned. The original online list will be restored after restarting the app",
   "toggle_source_auto_tip": "Playback timeout, switching source...",
   "auto_switch_source_failed": "Auto source switch failed, playing next",
   "setting_search": "Search",

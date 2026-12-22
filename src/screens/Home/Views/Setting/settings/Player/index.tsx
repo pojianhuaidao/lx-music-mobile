@@ -3,6 +3,7 @@ import { memo } from 'react'
 import Section from '../../components/Section'
 import IsSavePlayTime from './IsSavePlayTime'
 import AutoSwitchSource from './AutoSwitchSource'
+import IsAutoSwitchToLocal from './IsAutoSwitchToLocal'
 import PlayHighQuality from './PlayHighQuality'
 import IsHandleAudioFocus from './IsHandleAudioFocus'
 import IsEnableAudioOffload from './IsEnableAudioOffload'
@@ -25,6 +26,7 @@ export default memo(() => {
     <Section title={t('setting_player')}>
       <IsSavePlayTime />
       <AutoSwitchSource />
+      <IsAutoSwitchToLocal />
       <IsAutoCleanPlayedList />
       <IsHandleAudioFocus />
       <IsEnableAudioOffload />

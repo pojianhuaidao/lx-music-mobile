@@ -133,6 +133,7 @@ Change log format is based on [Keep a Changelog](http://keepachangelog.com/).
 - 新增「免唤醒」模式：语音设置中开启后无需喊唤醒词「你好小马」，直接说「播放 歌名」即可模糊搜索播放。原生 `SherpaEngine` 新增 `setEnableWakeWord` 开关，关闭时采集循环跳过 KWS 关键词监听、进入持续 ASR 识别（复用在线 ASR stream 处理：稳定文本判定 + 提交后 reset 继续监听下一句）；`VoiceRecognitionService` / `VoiceModule` 新增 `setWakeWordFree(boolean)` 运行时即时生效；JS 侧新增设置项 `voice.wakeWordFree`（默认关闭），免唤醒模式下识别出的非命令文本（环境音/闲聊等）静默忽略，不弹「未找到相关歌曲」、不报错
 - 语音识别文本日志：`SherpaEngine` 在 `onResult` 提交识别结果前打印 `ASR result text: [...]`（免唤醒模式为 `ASR free result text: [...]`），便于真机 logcat 定位识别质量与链路问题
 - 新增语音设置项「播放后自动停止监听」（`voice.autoStopAfterPlay`，默认关闭）：语音搜歌播放成功后自动停止语音监听；该设置触发的 `stopListening` 与采集线程的并发安全由本次安全停止协议保证（见修复项「播放时直接闪退」）
+- 新增播放设置「自动切换」开关（`player.isAutoSwitchToLocal`，默认关闭）：在线歌曲 20 秒内未能开始播放时，自动切换到本地列表播放，本次运行内不再切回原在线列表，重启应用后恢复之前的在线列表与播放位置；未扫描过本地音乐（或本地列表经筛选为空）时该开关不生效。实现上 `src/core/init/player/playerEvent.ts` 在 `handleSetPlayInfo` / `handleLoadstart` 启动 20 秒计时（`startAutoSwitchToLocalTimeout`，重复触发以计时器存在性去重），`handlePlaying` / `handleEmpied` / `handleError` / `playerPause` 统一清除，超时后先 `savePendingOnlinePlayInfo` 记录当前在线列表与歌曲索引再切到本地列表随机播放；切换后用户主动切回在线列表时清除待恢复快照；`src/core/init/player/playInfo.ts` 在启动初始化时读取待恢复快照并立即删除，校验本地列表该索引仍存在后再恢复播放，避免快照长期残留导致每次启动都回退到卡住的歌曲
 
 ### 优化
 
