@@ -2,6 +2,7 @@ import { action, state } from '@/store/userApi'
 import { addUserApi, getUserApiScript, removeUserApi as removeUserApiFromStore, setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore } from '@/utils/data'
 import { destroy, loadScript } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
+import { armUserApiInitWatchdog, userApiInitWatchdog } from '@/core/userApiWatchdog'
 
 
 export const setUserApi = async(apiId: string) => {
@@ -12,9 +13,11 @@ export const setUserApi = async(apiId: string) => {
   if (!target) throw new Error('api not found')
   const script = await getUserApiScript(target.id)
   loadScript({ ...target, script })
+  armUserApiInitWatchdog({ id: target.id, name: target.name })
 }
 
 export const destroyUserApi = () => {
+  userApiInitWatchdog.cancel()
   destroy()
 }
 

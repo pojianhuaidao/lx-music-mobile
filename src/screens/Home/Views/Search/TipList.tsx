@@ -7,6 +7,7 @@ import { scaleSizeH, getRowHeight } from '@/utils/pixelRatio'
 import musicSdk from '@/utils/musicSdk'
 import searchState, { type InitState as SearchState } from '@/store/search/state'
 import { setSearchText, setTipList, setTipListInfo } from '@/core/search/search'
+import { cancelOnlineTipSearch, getOnlineTipSearch } from '@/core/searchSuggest'
 import { debounce } from '@/utils'
 
 export const ITEM_HEIGHT = getRowHeight(36, [15])
@@ -39,6 +40,7 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
     isUnmountedRef.current = false
     return () => {
       isUnmountedRef.current = true
+      cancelOnlineTipSearch()
     }
   }, [])
 
@@ -49,6 +51,17 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
       setTipListInfo(keyword, searchState.temp_source)
       debounceTipSearch(keyword, searchState.temp_source, (list) => {
         if (keyword != searchState.tipListInfo.text) return
+        if (!list.length) {
+          // 当前音源联想为空（音源失效或未实现联想）时，回退到在线联想（酷我 → QQ 音乐）
+          void getOnlineTipSearch(keyword).then(onlineTips => {
+            if (keyword != searchState.tipListInfo.text || isUnmountedRef.current) return
+            const merged = onlineTips.length ? [...new Set([...list, ...onlineTips])] : list
+            setTipList(merged)
+            if (!visibleListRef.current || isUnmountedRef.current) return
+            searchTipListRef.current?.setList(merged)
+          })
+          return
+        }
         setTipList(list)
         if (!visibleListRef.current || isUnmountedRef.current) return
         searchTipListRef.current?.setList(list)

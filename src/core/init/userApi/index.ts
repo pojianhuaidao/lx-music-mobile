@@ -1,5 +1,6 @@
 import { type InitParams, onScriptAction, sendAction, type ResponseParams, type UpdateInfoParams, type RequestParams } from '@/utils/nativeModules/userApi'
-import { log, setUserApiList, setUserApiStatus } from '@/core/userApi'
+import { destroyUserApi, log, setUserApiList, setUserApiStatus } from '@/core/userApi'
+import { setUserApiInitTimeoutHandler, USER_API_INIT_TIMEOUT_MS, userApiInitWatchdog } from '@/core/userApiWatchdog'
 import settingState from '@/store/setting/state'
 import BackgroundTimer from 'react-native-background-timer'
 import { fetchData } from './request'
@@ -75,6 +76,7 @@ export default async(setting: LX.AppSetting) => {
   }
   const handleStateChange = ({ status, errorMessage, info }: InitParams) => {
     // console.log(status, message, info)
+    userApiInitWatchdog.settle(info?.id)
     setUserApiStatus(status, errorMessage)
     if (!info || info.id !== settingState.setting['common.apiSource']) return
     if (status) {
@@ -191,6 +193,26 @@ export default async(setting: LX.AppSetting) => {
     }
     if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](status)
   }
+  // 音源脚本初始化超时兜底：原生 QuickJS 已返回成功但脚本始终不回调 init 时，
+  // 这里主动释放等待中的 apiInitPromise，避免状态永久停在「加载中」
+  setUserApiInitTimeoutHandler((timedOut) => {
+    if (timedOut.id !== settingState.setting['common.apiSource']) return
+    destroyUserApi()
+    handleStateChange({
+      status: false,
+      errorMessage: `音源初始化超时（${Math.round(USER_API_INIT_TIMEOUT_MS / 1000)} 秒内未收到音源响应，接口可能已失效或网络不通）`,
+      info: {
+        id: timedOut.id,
+        name: timedOut.name,
+        description: '',
+        author: '',
+        homepage: '',
+        version: '',
+        allowShowUpdateAlert: false,
+      },
+    })
+  })
+
   const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
     if (updateUrl) {
       void confirmDialog({
