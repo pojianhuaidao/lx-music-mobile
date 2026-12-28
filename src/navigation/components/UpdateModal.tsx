@@ -10,12 +10,15 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { temporaryDirectoryPath } from '@/utils/fs'
 import { downloadUpdateApk, installUpdateApk, type UpdateInfo } from '@/utils/update'
+import settingState from '@/store/setting/state'
 
 const UPDATE_FILE = `${temporaryDirectoryPath}/lx-music-mobile-update.apk`
 
 interface Props {
   componentId: string
   info: UpdateInfo
+  /** 已下载完成的安装包路径；有值表示「安装已下载更新」模式（下次启动的安装提示） */
+  filePath?: string
 }
 
 type Phase = 'idle' | 'downloading' | 'downloaded' | 'error'
@@ -26,11 +29,13 @@ const formatSize = (bytes: number) => {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(1)} MB`
 }
 
-export default memo(({ componentId, info }: Props) => {
+export default memo(({ componentId, info, filePath }: Props) => {
   const theme = useTheme()
   const t = useI18n()
-  const [phase, setPhase] = useState<Phase>('idle')
+  const installFile = filePath ?? UPDATE_FILE
+  const [phase, setPhase] = useState<Phase>(filePath ? 'downloaded' : 'idle')
   const [progress, setProgress] = useState(0)
+  const [isInstalling, setIsInstalling] = useState(false)
 
   const dismiss = () => {
     void Navigation.dismissOverlay(componentId)
@@ -42,7 +47,7 @@ export default memo(({ componentId, info }: Props) => {
     try {
       await downloadUpdateApk(info.downloadUrl, UPDATE_FILE, (received, total) => {
         if (total > 0) setProgress(received / total)
-      })
+      }, { mirrors: settingState.setting['update.mirrors'] })
       setPhase('downloaded')
     } catch (error) {
       console.error('下载更新失败', error)
@@ -50,13 +55,17 @@ export default memo(({ componentId, info }: Props) => {
     }
   }
 
-  const handleInstall = () => {
-    dismiss()
-    setTimeout(() => {
-      void installUpdateApk(UPDATE_FILE).catch(error => {
-        console.error('安装更新失败', error)
-      })
-    }, 300)
+  const handleInstall = async() => {
+    if (isInstalling) return
+    setIsInstalling(true)
+    try {
+      await installUpdateApk(installFile)
+      dismiss()
+    } catch (error) {
+      console.error('安装更新失败', error)
+      setPhase('error')
+      setIsInstalling(false)
+    }
   }
 
   const sizeText = formatSize(info.assetSize)
@@ -64,6 +73,11 @@ export default memo(({ componentId, info }: Props) => {
   return (
     <ModalContent>
       <Text style={styles.title} size={18}>{t('update_modal_title')} v{info.version}</Text>
+      {
+        filePath
+          ? <Text style={styles.readyTip} size={13}>{t('update_modal_ready_tip')}</Text>
+          : null
+      }
       <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
         {
           info.notes
@@ -81,8 +95,8 @@ export default memo(({ componentId, info }: Props) => {
               )
             : phase === 'downloaded'
               ? (
-                  <Button style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={handleInstall}>
-                    <Text color={theme['c-button-font']}>{t('update_modal_install')}</Text>
+                  <Button style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} disabled={isInstalling} onPress={handleInstall}>
+                    <Text color={theme['c-button-font']}>{isInstalling ? t('update_modal_installing') : t('update_modal_install')}</Text>
                   </Button>
                 )
               : (
@@ -92,12 +106,12 @@ export default memo(({ componentId, info }: Props) => {
                 )
         }
         <Button style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={dismiss}>
-          <Text color={theme['c-button-font']}>{phase === 'error' ? t('update_modal_close') : t('update_modal_close')}</Text>
+          <Text color={theme['c-button-font']}>{filePath && phase === 'downloaded' ? t('update_modal_later') : t('update_modal_close')}</Text>
         </Button>
       </View>
       {
         phase === 'error'
-          ? <Text style={styles.errorText} size={12}>{t('update_modal_failed')}</Text>
+          ? <Text style={styles.errorText} size={12}>{t(filePath ? 'update_modal_install_failed' : 'update_modal_failed')}</Text>
           : null
       }
     </ModalContent>
@@ -117,6 +131,11 @@ const styles = createStyle({
     textAlign: 'center',
     marginTop: 15,
     marginBottom: 15,
+  },
+  readyTip: {
+    textAlign: 'center',
+    marginTop: -8,
+    marginBottom: 10,
   },
   text: {
     fontSize: 13,

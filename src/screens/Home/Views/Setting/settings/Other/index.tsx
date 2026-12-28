@@ -1,6 +1,7 @@
 import { memo } from 'react'
 
 import Section from '../../components/Section'
+import AppUpdate from './AppUpdate'
 import ResourceCache from './ResourceCache'
 import MetaCache from './MetaCache'
 import DislikeList from './DislikeList'
@@ -13,6 +14,7 @@ export default memo(() => {
 
   return (
     <Section title={t('setting_other')}>
+      <AppUpdate />
       <ResourceCache />
       <MetaCache />
       <DislikeList />

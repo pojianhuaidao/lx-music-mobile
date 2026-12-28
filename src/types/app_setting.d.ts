@@ -460,6 +460,17 @@ declare global {
        * 过滤：只显示播放内核可解码的文件
        */
       'local.filter.onlyDecodable': boolean
+
+      /**
+       * 发现新版本后是否在应用内自动后台下载安装包（下载完成本次不提示，下次启动再提示安装）
+       */
+      'update.autoDownload': boolean
+
+      /**
+       * 更新包下载镜像候选列表，空字符串表示直连 GitHub；
+       * 下载前会并发探测各镜像速度，按实测速度排序后优先使用最快的可用镜像
+       */
+      'update.mirrors': string[]
     }
   }
 }

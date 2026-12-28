@@ -6,7 +6,9 @@
 
   <!-- cache dir is always available and requires no permissions, but space may be limited -->
   <cache-path name="cache" path="/" />
-  <!-- <files-path name="name" path="/" />  -->
+  <!-- 应用私有 files 目录：内置更新下载的 APK 存于此（避免被系统/App 清缓存误删），
+       安装时通过 FileProvider 以 content:// 交给系统安装器 -->
+  <files-path name="files" path="/" />
 
   <!-- External cache dir is maybe user-friendly for downloaded APKs, but you must be careful. -->
   <!-- 1) in API <19 (KitKat) this requires WRITE_EXTERNAL_STORAGE permission. >=19, no permission -->

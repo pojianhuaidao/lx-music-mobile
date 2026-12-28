@@ -64,13 +64,18 @@ export const showPactModal = () => {
   })
 }
 
-export const showUpdateModal = (info: UpdateInfo) => {
+/**
+ * 显示更新弹窗。
+ * @param info 更新信息
+ * @param filePath 已下载完成的安装包路径；传入时弹窗为「安装已下载更新」模式（下次启动的安装提示）
+ */
+export const showUpdateModal = (info: UpdateInfo, filePath?: string) => {
   const theme = themeState.theme
 
   void Navigation.showOverlay({
     component: {
       name: UPDATE_MODAL,
-      passProps: { info },
+      passProps: { info, filePath },
       options: {
         layout: {
           componentBackgroundColor: 'transparent',

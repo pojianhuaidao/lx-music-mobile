@@ -1,3 +1,5 @@
+import { DEFAULT_UPDATE_MIRRORS } from './updateMirrors'
+
 const defaultSetting: LX.AppSetting = {
   version: '2.2',
   'common.isAutoTheme': true,
@@ -102,6 +104,11 @@ const defaultSetting: LX.AppSetting = {
   'local.filter.maxDuration': 0,
   'local.filter.exts': '',
   'local.filter.onlyDecodable': false,
+
+  // 应用更新：检测到新版本后默认在应用内后台下载安装包（本次不打扰），下次启动再提示安装
+  'update.autoDownload': true,
+  // 更新包下载镜像候选（空字符串表示直连 GitHub），下载前会并发测速按速度排序
+  'update.mirrors': [...DEFAULT_UPDATE_MIRRORS],
 }
 
 

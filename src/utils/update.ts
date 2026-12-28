@@ -1,19 +1,32 @@
 import { httpGet } from '@/utils/request'
-import { downloadFile, existsFile, unlink } from '@/utils/fs'
+import { downloadFile, existsFile, stopDownload, temporaryDirectoryPath, unlink } from '@/utils/fs'
 import { getBuildNumber, getBuildTime, installApk } from '@/utils/nativeModules/utils'
+import { DEFAULT_UPDATE_MIRRORS, DIRECT_UPDATE_MIRROR_NAME } from '@/config/updateMirrors'
 import { version } from '../../package.json'
 
 const REPO = 'pojianhuaidao/lx-music-mobile'
 const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`
 
-// GitHub 直连失败时依次尝试的镜像加速前缀（按顺序兜底）
-const DOWNLOAD_MIRRORS = [
-  (url: string) => url,
-  (url: string) => `https://ghproxy.net/${url}`,
-  (url: string) => `https://ghfast.top/${url}`,
-  (url: string) => `https://gh-proxy.com/${url}`,
-  (url: string) => `https://mirror.ghproxy.com/${url}`,
-]
+// 竞速探测参数：每个镜像最多采样 512KB 或 4 秒（先到者为准），避免测速本身拖慢下载
+const PROBE_SAMPLE_BYTES = 512 * 1024
+const PROBE_SAMPLE_TIME = 4000
+const PROBE_TIMEOUT = 12000
+// 并发探测上限，避免同时开太多连接把带宽/连接数占满
+const PROBE_CONCURRENCY = 4
+
+export interface UpdateMirror {
+  /** 规范化后的镜像前缀，空字符串表示直连 GitHub */
+  prefix: string
+  /** 界面展示名 */
+  name: string
+  /** 实际可下载地址 */
+  url: string
+}
+
+export interface UpdateMirrorProbeResult extends UpdateMirror {
+  /** 实测下载速度（字节/秒），0 表示探测失败或超时 */
+  speed: number
+}
 
 export interface UpdateInfo {
   version: string
@@ -47,7 +60,7 @@ const parseTag = (tag: string) => {
   return { version: m[1], build: m[2] ? parseInt(m[2], 10) : 0 }
 }
 
-const compareVersion = (a: string, b: string) => {
+export const compareVersion = (a: string, b: string) => {
   const pa = a.split('.').map(n => parseInt(n, 10) || 0)
   const pb = b.split('.').map(n => parseInt(n, 10) || 0)
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -149,18 +162,144 @@ export const checkUpdate = async(): Promise<UpdateInfo | null> => {
   return null
 }
 
-export const getApkDownloadUrls = (url: string) => DOWNLOAD_MIRRORS.map(fn => fn(url))
+/**
+ * 取最新 release 的 arm64 安装包地址（不比较版本），供设置页手动测速使用。
+ */
+export const getLatestReleaseAssetUrl = async(): Promise<string | null> => {
+  const release = await requestLatestRelease(RELEASE_API)
+  const asset = (release.assets ?? []).find(a => /arm64-v8a\.apk$/i.test(a.name ?? ''))
+  return asset?.browser_download_url ?? null
+}
 
-// 下载 APK：直连失败自动切换到镜像源，全部失败则抛出最后一次错误
-export const downloadUpdateApk = async(url: string, filePath: string, onProgress?: (received: number, total: number) => void) => {
-  const urls = getApkDownloadUrls(url)
+/** 规范化镜像前缀：补协议、补结尾斜杠；空值表示直连 GitHub */
+export const normalizeUpdateMirror = (prefix: string): string => {
+  const text = prefix.trim()
+  if (!text) return ''
+  const withProtocol = /^https?:\/\//i.test(text) ? text : `https://${text}`
+  return withProtocol.endsWith('/') ? withProtocol : `${withProtocol}/`
+}
+
+/** 镜像展示名（直连显示 github.com，其余去掉协议与末尾斜杠） */
+export const getUpdateMirrorName = (prefix: string): string => {
+  if (!prefix) return DIRECT_UPDATE_MIRROR_NAME
+  return prefix.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+}
+
+/**
+ * 由 GitHub 原始地址与镜像前缀列表生成候选下载地址。
+ * 列表为空时使用内置候选表；重复前缀自动去重。
+ */
+export const buildUpdateMirrors = (url: string, prefixes?: readonly string[]): UpdateMirror[] => {
+  const source = prefixes?.length ? prefixes : DEFAULT_UPDATE_MIRRORS
+  const mirrors: UpdateMirror[] = []
+  const seen = new Set<string>()
+  for (const item of source) {
+    const prefix = normalizeUpdateMirror(item)
+    if (seen.has(prefix)) continue
+    seen.add(prefix)
+    mirrors.push({
+      prefix,
+      name: getUpdateMirrorName(prefix),
+      url: prefix ? `${prefix}${url}` : url,
+    })
+  }
+  return mirrors
+}
+
+export const getApkDownloadUrls = (url: string, prefixes?: readonly string[]) => buildUpdateMirrors(url, prefixes).map(mirror => mirror.url)
+
+/**
+ * 单镜像测速：带 Range 取前 512KB，用「已接收字节 / 耗时」估算速度。
+ * 采样到上限、超时、出错（含 HTTP 非 2xx）都会结束探测，失败返回 0。
+ */
+const probeUpdateMirror = async(mirror: UpdateMirror, index: number): Promise<number> => new Promise(resolve => {
+  const probePath = `${temporaryDirectoryPath}/update-probe-${index}.bin`
+  const startAt = Date.now()
+  let isSettled = false
+  let jobId: number | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  const finish = (speed: number) => {
+    if (isSettled) return
+    isSettled = true
+    if (timer) clearTimeout(timer)
+    if (jobId != null) {
+      try {
+        stopDownload(jobId)
+      } catch {}
+    }
+    void unlink(probePath).catch(() => {})
+    resolve(speed > 0 && Number.isFinite(speed) ? Math.round(speed) : 0)
+  }
+  const calcSpeed = (bytes: number) => bytes / Math.max(Date.now() - startAt, 1) * 1000
+
+  try {
+    const job = downloadFile(mirror.url, probePath, {
+      headers: {
+        Range: `bytes=0-${PROBE_SAMPLE_BYTES - 1}`,
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
+      },
+      connectionTimeout: PROBE_TIMEOUT,
+      readTimeout: PROBE_TIMEOUT,
+      progressInterval: 150,
+      progress: res => {
+        if (res.bytesWritten >= PROBE_SAMPLE_BYTES || Date.now() - startAt >= PROBE_SAMPLE_TIME) {
+          finish(calcSpeed(res.bytesWritten))
+        }
+      },
+    })
+    jobId = job.jobId
+    void job.promise.then(res => {
+      if (res.statusCode >= 200 && res.statusCode < 300) finish(calcSpeed(res.bytesWritten))
+      else finish(0)
+    }).catch(() => { finish(0) })
+    timer = setTimeout(() => { finish(0) }, PROBE_TIMEOUT + 2000)
+  } catch {
+    finish(0)
+  }
+})
+
+/**
+ * 并发探测全部镜像并排序（镜像竞速）：
+ * 探测成功的按实测速度从快到慢排前，失败的保持配置顺序排在后面作为兜底重试。
+ */
+export const rankUpdateMirrors = async(githubUrl: string, prefixes?: readonly string[], concurrency = PROBE_CONCURRENCY): Promise<UpdateMirrorProbeResult[]> => {
+  const mirrors = buildUpdateMirrors(githubUrl, prefixes)
+  const results: UpdateMirrorProbeResult[] = []
+  const batchSize = Math.max(concurrency, 1)
+  for (let i = 0; i < mirrors.length; i += batchSize) {
+    const batch = mirrors.slice(i, i + batchSize)
+    const speeds = await Promise.all(batch.map(async(mirror, offset) => probeUpdateMirror(mirror, i + offset)))
+    batch.forEach((mirror, offset) => {
+      results.push({ ...mirror, speed: speeds[offset] })
+    })
+  }
+  const available = results.filter(item => item.speed > 0).sort((a, b) => b.speed - a.speed)
+  const failed = results.filter(item => item.speed <= 0)
+  return [...available, ...failed]
+}
+
+export interface DownloadUpdateApkOptions {
+  /** 镜像前缀列表，默认使用内置候选表 */
+  mirrors?: readonly string[]
+  /** 跳过竞速，直接按镜像列表顺序尝试 */
+  skipProbe?: boolean
+  /** 确定使用的镜像后回调（用于日志与界面展示） */
+  onMirror?: (mirror: UpdateMirrorProbeResult) => void
+}
+
+// 下载 APK：先并发测速排序，再从最快可用的镜像开始下载，失败自动切换下一个
+export const downloadUpdateApk = async(url: string, filePath: string, onProgress?: (received: number, total: number) => void, options: DownloadUpdateApkOptions = {}) => {
+  const candidates: UpdateMirrorProbeResult[] = options.skipProbe === true
+    ? buildUpdateMirrors(url, options.mirrors).map(mirror => ({ ...mirror, speed: 0 }))
+    : await rankUpdateMirrors(url, options.mirrors)
   let lastErr: Error | null = null
-  for (const downloadUrl of urls) {
+  for (const mirror of candidates) {
     if (await existsFile(filePath)) {
       try { await unlink(filePath) } catch {}
     }
     try {
-      const ret = downloadFile(downloadUrl, filePath, {
+      const ret = downloadFile(mirror.url, filePath, {
         connectionTimeout: 20000,
         readTimeout: 30000,
         progressDivider: 1,
@@ -169,8 +308,9 @@ export const downloadUpdateApk = async(url: string, filePath: string, onProgress
           : undefined,
       })
       const res = await ret.promise
-      if (res.statusCode !== 200) throw new Error(`下载失败（${res.statusCode}）`)
+      if (res.statusCode !== 200 && res.statusCode !== 206) throw new Error(`下载失败（${res.statusCode}）`)
       if (!(await existsFile(filePath))) throw new Error('下载文件不存在')
+      options.onMirror?.(mirror)
       return filePath
     } catch (e) {
       lastErr = e instanceof Error ? e : new Error(String(e))
