@@ -48,7 +48,7 @@ export default {
     }
     return {
       singer: decodeName(formatSingerName(rawData.Singers, 'name')),
-      name: decodeName(rawData.SongName),
+      name: decodeName(`${rawData.OriSongName}${rawData.Suffix ? ` ${rawData.Suffix}` : ''}`),
       albumName: decodeName(rawData.AlbumName),
       albumId: rawData.AlbumID,
       songmid: rawData.Audioid,
@@ -73,7 +73,7 @@ export default {
       ids.add(key)
       list.push(this.filterData(item))
       for (const childItem of item.Grp) {
-        const key = item.Audioid + item.FileHash
+        const key = childItem.Audioid + childItem.FileHash
         if (ids.has(key)) continue
         ids.add(key)
         list.push(this.filterData(childItem))
