@@ -1,6 +1,6 @@
 import { compareVer } from '@/utils'
 
-export default (setting: any): Partial<LX.AppSetting> => {
+export const migrateOldSetting = (setting: any): Partial<LX.AppSetting> => {
   setting = { ...setting }
 
   // 迁移 v1 之前的配置
@@ -46,3 +46,17 @@ export default (setting: any): Partial<LX.AppSetting> => {
 
   return setting
 }
+
+export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
+  setting = { ...setting }
+
+  if (setting.version == '2.0') setting.version = '2.1'
+  if (setting.version == '2.1') {
+    if (setting['player.isEnableAudioOffload']) setting['player.isEnableAudioOffload'] = false
+    // 推进版本号，避免每次启动都重复重置用户的音频卸载开关
+    setting.version = '2.2'
+  }
+  return setting
+}
+
+export default migrateOldSetting
