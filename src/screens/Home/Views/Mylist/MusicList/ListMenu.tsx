@@ -2,6 +2,7 @@ import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import { useI18n } from '@/lang'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
+import { exportLyric } from '@/core/lyricExport'
 import { existsFile } from '@/utils/fs'
 
 export interface SelectInfo {
@@ -70,6 +71,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       { action: 'changePosition', label: t('change_position') },
       { action: 'toggleSource', label: t('toggle_source') },
       { action: 'copyName', label: t('copy_name') },
+      { action: 'exportLyric', disabled: musicInfo.source == 'local', label: t('export_lyric') },
       { action: 'musicSourceDetail', disabled: musicInfo.source == 'local', label: t('music_source_detail') },
       // { action: 'musicSearch', label: t('music_search') },
       { action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') },
@@ -121,6 +123,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         break
       case 'copyName':
         props.onCopyName(selectInfo)
+        break
+      case 'exportLyric':
+        if (selectInfo.musicInfo.source != 'local') void exportLyric(selectInfo.musicInfo)
         break
       case 'changePosition':
         props.onChangePosition(selectInfo)

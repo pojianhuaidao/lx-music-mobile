@@ -1,9 +1,12 @@
 import { useCallback, useRef } from 'react'
+import { View } from 'react-native'
 import Text from '@/components/common/Text'
+import Image from '@/components/common/Image'
 import { useTheme } from '@/store/theme/hook'
 import Button, { type BtnType } from '@/components/common/Button'
 import { createStyle } from '@/utils/tools'
 import { type BoardItem } from '@/store/leaderboard/state'
+import { type BoardMeta } from '@/core/boardCoverParser'
 import { Icon } from '@/components/common/Icon'
 
 // index={index}
@@ -16,11 +19,13 @@ export interface ListItemProps {
   index: number
   longPressIndex: number
   activeId: string
+  // 榜单官方元信息（封面 / 播放量 / 更新提示 / 前 3 首预告），接口未返回时为 undefined
+  meta?: BoardMeta
   onShowMenu: (id: string, name: string, index: number, position: { x: number, y: number, w: number, h: number }) => void
   onBoundChange: (item: BoardItem) => void
 }
 
-export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMenu }: ListItemProps) => {
+export default ({ item, activeId, index, longPressIndex, meta, onBoundChange, onShowMenu }: ListItemProps) => {
   const theme = useTheme()
   const buttonRef = useRef<BtnType>(null)
 
@@ -34,6 +39,12 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
   }, [index, item, onShowMenu])
 
   const active = activeId == item.id
+  const cover = meta?.cover ?? ''
+  const metaLine = [meta?.playCount, meta?.updateTip].filter(Boolean).join(' · ')
+  const tracks = meta?.tracks ?? []
+  const previewLine = tracks.length
+    ? tracks.slice(0, 3).map(track => track.singer ? `${track.name} - ${track.singer}` : track.name).join(' / ')
+    : ''
 
   return (
     <Button
@@ -47,7 +58,24 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
           ? <Icon style={styles.listActiveIcon} name="chevron-right" size={12} color={theme['c-primary-font']} />
           : null
       }
-      <Text style={styles.listName} size={14} textBreakStrategy="simple" color={active ? theme['c-primary-font-active'] : theme['c-font']} numberOfLines={1}>{item.name}</Text>
+      {
+        cover
+          ? <Image style={styles.cover} url={cover} resizeMode="cover" />
+          : null
+      }
+      <View style={styles.info}>
+        <Text size={14} textBreakStrategy="simple" color={active ? theme['c-primary-font-active'] : theme['c-font']} numberOfLines={1}>{item.name}</Text>
+        {
+          metaLine
+            ? <Text style={styles.metaText} size={10} color={theme['c-500']} numberOfLines={1}>{metaLine}</Text>
+            : null
+        }
+        {
+          previewLine
+            ? <Text style={styles.metaText} size={10} color={theme['c-500']} numberOfLines={1}>{previewLine}</Text>
+            : null
+        }
+      </View>
     </Button>
   )
 }
@@ -67,10 +95,21 @@ const styles = createStyle({
     // paddingRight: 5,
     textAlign: 'center',
   },
-  listName: {
-    height: '100%',
-    justifyContent: 'center',
+  cover: {
+    width: 34,
+    height: 34,
+    borderRadius: 4,
+    marginLeft: 4,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  info: {
+    flexGrow: 1,
+    flexShrink: 1,
     paddingLeft: 6,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
+    justifyContent: 'center',
+  },
+  metaText: {
+    marginTop: 1,
   },
 })

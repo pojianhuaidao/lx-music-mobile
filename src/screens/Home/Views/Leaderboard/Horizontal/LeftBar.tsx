@@ -1,4 +1,4 @@
-﻿import { forwardRef, useImperativeHandle, useRef } from 'react'
+﻿import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import SourceSelector, {
@@ -32,9 +32,12 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
   const sourceSelectorRef = useRef<SourceSelectorType>(null)
   const boardsListRef = useRef<BoardsListType>(null)
   const boundInfo = useRef<{ source: LX.OnlineSource, id: string | null }>({ source: 'kw', id: null })
+  // 供榜单列表拉取官方封面 / 播放量 / 预告使用
+  const [boardSource, setBoardSource] = useState<LX.OnlineSource>('kw')
   useImperativeHandle(ref, () => ({
     setBound(source, listId) {
       boundInfo.current = { source, id: listId }
+      setBoardSource(source)
       sourceSelectorRef.current?.setSourceList(boardState.sources, source)
       void getBoardsList(source).then(list => {
         boardsListRef.current?.setList(list, listId)
@@ -57,6 +60,7 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
 
   const onSourceChange = (source: LX.OnlineSource) => {
     boundInfo.current.source = source
+    setBoardSource(source)
     void getBoardsList(source).then(list => {
       const id = list[0].id
       requestAnimationFrame(() => {
@@ -95,6 +99,7 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
       </View>
       <BoardsList
         ref={boardsListRef}
+        source={boardSource}
         onBoundChange={onBoundChange}
         onPlay={onPlay}
         onCollect={onCollect}

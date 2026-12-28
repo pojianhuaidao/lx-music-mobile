@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import List, { type ListType, type ListProps } from './List'
 import ListMenu, { type ListMenuType, type Position } from './ListMenu'
@@ -8,6 +8,8 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
+import { getBoardMetas, getCachedBoardMetas } from '@/core/boardCovers'
+import { type BoardMeta } from '@/core/boardCoverParser'
 
 
 export interface BoardsListProps {
@@ -15,15 +17,31 @@ export interface BoardsListProps {
   onPlay: (listId: string) => void
   onCollect: (listId: string, name: string) => void
   onRecommend: () => void
+  // 当前榜单所属音源，用于拉取各平台榜单官方封面 / 播放量 / 预告
+  source: LX.OnlineSource
 }
 export interface BoardsListType {
   setList: (list: BoardItem[], activeId: string) => void
 }
 
-export default forwardRef<BoardsListType, BoardsListProps>(({ onBoundChange, onPlay, onCollect, onRecommend }, ref) => {
+export default forwardRef<BoardsListType, BoardsListProps>(({ onBoundChange, onPlay, onCollect, onRecommend, source }, ref) => {
   const theme = useTheme()
   const listRef = useRef<ListType>(null)
   const listMenuRef = useRef<ListMenuType>(null)
+  const [metas, setMetas] = useState<Record<string, BoardMeta>>({})
+
+  // 拉取当前音源的榜单官方元信息：先展示会话缓存，再静默刷新（失败不影响榜单本身）
+  useEffect(() => {
+    let cancelled = false
+    setMetas(getCachedBoardMetas(source))
+    void getBoardMetas(source).then(map => {
+      if (cancelled) return
+      setMetas({ ...map })
+    }).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [source])
 
   useImperativeHandle(ref, () => ({
     setList(list, listId) {
@@ -47,6 +65,7 @@ export default forwardRef<BoardsListType, BoardsListProps>(({ onBoundChange, onP
       </Button>
       <List
         ref={listRef}
+        metas={metas}
         onBoundChange={onBoundChange}
         onShowMenu={handleShowMenu} />
       <ListMenu

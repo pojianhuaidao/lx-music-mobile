@@ -2,6 +2,7 @@ import { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'reac
 import { useI18n } from '@/lang'
 import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
+import { exportLyric } from '@/core/lyricExport'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoOnline
@@ -62,6 +63,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       { action: 'download', label: downloadLabel },
       { action: 'add', label: t('add_to') },
       { action: 'copyName', label: t('copy_name') },
+      { action: 'exportLyric', label: t('export_lyric') },
       { action: 'musicSourceDetail', label: t('music_source_detail') },
       { action: 'dislike', label: t('dislike'), disabled: isDislikeMusic },
     ] as const
@@ -84,6 +86,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'copyName':
         props.onCopyName(selectInfo)
+        break
+      case 'exportLyric':
+        void exportLyric(selectInfo.musicInfo)
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)

@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { createStyle, toast } from '@/utils/tools'
 
@@ -31,6 +31,8 @@ export default () => {
   const boardsListRef = useRef<BoardsListType>(null)
   const headerBarRef = useRef<HeaderBarType>(null)
   const boundInfo = useRef<{ source: LX.OnlineSource, id: string | null }>({ source: 'kw', id: null })
+  // 供榜单列表拉取官方封面 / 播放量 / 预告使用
+  const [boardSource, setBoardSource] = useState<LX.OnlineSource>('kw')
   // const [width, setWidth] = useState(0)
 
   const handleBoundChange = (source: LX.OnlineSource, id: string) => {
@@ -79,6 +81,7 @@ export default () => {
   }
   const onSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     boundInfo.current.source = source
+    setBoardSource(source)
     void getBoardsList(source).then(list => {
       const id = list[0].id
       const name = list[0].name
@@ -111,6 +114,7 @@ export default () => {
     return (
       <BoardsList
         ref={boardsListRef}
+        source={boardSource}
         onBoundChange={onBoundChange}
         onCollect={onCollect}
         onPlay={onPlay}
@@ -133,6 +137,7 @@ export default () => {
     void getLeaderboardSetting().then(({ source, boardId }) => {
       boundInfo.current.source = source
       boundInfo.current.id = boardId
+      setBoardSource(source)
       void getBoardsList(source).then(list => {
         const bound = list.find(l => l.id == boardId)
         boardsListRef.current?.setList(list, boardId)

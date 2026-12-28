@@ -9,6 +9,7 @@ import { getMusicUrl } from '@/core/music/online'
 import { getPicUrl, getLyricInfo } from '@/core/music/online'
 import { downloadAction } from '@/store/download'
 import { log } from '@/utils/log'
+import { buildLyrics } from '@/utils/lrcTools'
 import settingState from '@/store/setting/state'
 import { processDownloadQueue } from './queueController'
 
@@ -153,18 +154,14 @@ const embedMetadata = async(taskId: string, task: LX.Download.ListItem): Promise
       
       if (lyricInfo && lyricInfo.lyric) {
         const lrcPath = `${baseFilePath}.lrc`
-        let lrcContent = lyricInfo.lyric
-        
-        // 添加翻译歌词
-        if (setting['download.embedLyricTranslation'] && lyricInfo.tlyric) {
-          lrcContent = mergeLyrics(lrcContent, lyricInfo.tlyric)
-        }
-        
-        // 添加罗马音
-        if (setting['download.embedLyricRoma'] && lyricInfo.rlyric) {
-          lrcContent = mergeLyrics(lrcContent, lyricInfo.rlyric)
-        }
-        
+        // 按主歌词时间轴裁剪翻译/音译歌词，并可选打包逐字歌词
+        const lrcContent = buildLyrics(
+          lyricInfo,
+          !!lyricInfo.lxlyric,
+          setting['download.embedLyricTranslation'],
+          setting['download.embedLyricRoma'],
+        )
+
         await writeFile(lrcPath, lrcContent, 'utf8')
         log.info(`[embedMetadata] 歌词保存成功: ${lrcPath}`)
       } else {
@@ -176,13 +173,6 @@ const embedMetadata = async(taskId: string, task: LX.Download.ListItem): Promise
   }
   
   log.info('[embedMetadata] 元数据处理完成')
-}
-
-/**
- * 合并歌词（简单合并，不做复杂的时间轴匹配）
- */
-const mergeLyrics = (original: string, translation: string): string => {
-  return `${original}\n\n${translation}`
 }
 
 /**

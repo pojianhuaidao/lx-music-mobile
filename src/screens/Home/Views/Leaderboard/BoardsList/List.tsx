@@ -5,17 +5,20 @@ import { createStyle } from '@/utils/tools'
 import { type Position } from './ListMenu'
 import ListItem, { type ListItemProps } from './ListItem'
 import { type BoardItem } from '@/store/leaderboard/state'
+import { type BoardMeta } from '@/core/boardCoverParser'
 
 export interface ListProps {
   onBoundChange: (listId: string) => void
   onShowMenu: (info: { listId: string, name: string, index: number }, position: Position) => void
+  // 当前音源的榜单官方元信息（按 bangid 索引）
+  metas: Record<string, BoardMeta>
 }
 export interface ListType {
   setList: (list: BoardItem[], activeId: string) => void
   hideMenu: () => void
 }
 
-export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, ref) => {
+export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu, metas }, ref) => {
   const [activeId, setActiveId] = useState('')
   const [longPressIndex, setLongPressIndex] = useState(-1)
   const [list, setList] = useState<BoardItem[]>([])
@@ -52,6 +55,7 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
                 index={index}
                 longPressIndex={longPressIndex}
                 activeId={activeId}
+                meta={item.bangid ? metas[item.bangid] : undefined}
                 onShowMenu={handleShowMenu}
                 onBoundChange={handleBoundChange}
               />
