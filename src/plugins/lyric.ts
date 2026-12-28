@@ -29,7 +29,7 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: 100, // offset time(ms), default is 150 ms
+      globalOffset: 100, // offset time(ms), lrc-file-parser 2.5 起由构造参数改为 globalOffset
     })
   },
   onPlay(line: number, text: string) {
