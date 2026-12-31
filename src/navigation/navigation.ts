@@ -6,6 +6,7 @@ import {
   PLAY_DETAIL_SCREEN,
   SONGLIST_DETAIL_SCREEN,
   COMMENT_SCREEN,
+  IMMERSIVE_LYRIC_SCREEN,
   // SETTING_SCREEN,
 } from './screenNames'
 
@@ -296,6 +297,55 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
               //     duration: 200,
               //   },
               // },
+            },
+          },
+        },
+      },
+    })
+  })
+}
+export function pushImmersiveLyricScreen(componentId: string) {
+  requestAnimationFrame(() => {
+    void Navigation.push(componentId, {
+      component: {
+        name: IMMERSIVE_LYRIC_SCREEN,
+        options: {
+          topBar: {
+            visible: false,
+            height: 0,
+            drawBehind: false,
+          },
+          statusBar: {
+            drawBehind: true,
+            visible: true,
+            // 沉浸页固定深色背景，状态栏恒定用浅色图标
+            style: 'light',
+            backgroundColor: 'transparent',
+          },
+          navigationBar: {
+            backgroundColor: '#05070D',
+          },
+          layout: {
+            componentBackgroundColor: '#05070D',
+          },
+          animations: {
+            push: {
+              content: {
+                translationX: {
+                  from: windowSizeTools.getSize().width,
+                  to: 0,
+                  duration: 300,
+                },
+              },
+            },
+            pop: {
+              content: {
+                translationX: {
+                  from: 0,
+                  to: windowSizeTools.getSize().width,
+                  duration: 300,
+                },
+              },
             },
           },
         },

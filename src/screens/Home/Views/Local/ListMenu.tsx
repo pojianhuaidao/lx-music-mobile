@@ -6,7 +6,7 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Modal from './ModalWrapper'
 import { type LocalMusicInfo } from '@/store/local/state'
-import { writeLocalMusicTag } from '@/core/audioTag'
+import { readAudioTagFile, writeAudioTagFile } from '@/core/audioTagFile'
 import { toast } from '@/utils/tools'
 
 export interface SelectInfo {
@@ -81,18 +81,26 @@ export default forwardRef<ListMenuType, Props>(({ onPlay, onPlayLater, onRemove,
     handleClose()
   }, [selectInfo, onDeleteFile, handleClose])
 
-  // write ID3v2.3 tag (pure JS replacement for jaudiotagger, mp3 only, single file)
+  // 写入音频标签（mp3 / flac，纯 JS 字节级引擎；原有扩展字段原样保留）
   const handleWriteTag = useCallback(() => {
     const info = selectInfo
     handleClose()
     if (!info || info.selectedList.length > 0) return
-    void writeLocalMusicTag(info.musicInfo.meta.filePath, {
-      title: info.musicInfo.name,
-      artist: info.musicInfo.singer,
-      album: info.musicInfo.meta.albumName,
-    }).then((result) => {
-      toast(result.ok ? t('local_write_tag_tip_ok') : t('local_write_tag_tip_unsupported'))
-    }).catch((err: unknown) => {
+    const filePath = info.musicInfo.meta.filePath
+    void (async() => {
+      const snapshot = await readAudioTagFile(filePath)
+      if (!snapshot.supported) {
+        toast(t('local_write_tag_tip_unsupported'))
+        return
+      }
+      const ok = await writeAudioTagFile(filePath, {
+        ...snapshot.tags,
+        title: info.musicInfo.name,
+        artist: info.musicInfo.singer,
+        album: info.musicInfo.meta.albumName ?? snapshot.tags.album,
+      })
+      toast(ok ? t('local_write_tag_tip_ok') : t('local_write_tag_tip_fail'))
+    })().catch((err: unknown) => {
       console.error('write local music tag failed', err)
       toast(t('local_write_tag_tip_fail'))
     })

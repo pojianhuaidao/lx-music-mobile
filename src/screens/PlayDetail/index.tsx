@@ -1,5 +1,8 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 // import { View, StyleSheet } from 'react-native'
+import { StyleSheet, TouchableOpacity } from 'react-native'
+import Text from '@/components/common/Text'
+import { pushImmersiveLyricScreen } from '@/navigation/navigation'
 import { useWindowSize } from '@/utils/hooks'
 import { getPlayDetailLayout } from '@/utils/windowBreakpoints'
 
@@ -24,6 +27,10 @@ export default ({ componentId }: { componentId: string }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const handleOpenImmersive = useCallback(() => {
+    pushImmersiveLyricScreen(componentId)
+  }, [componentId])
+
   return (
     <PageContent>
       <StatusBar />
@@ -32,6 +39,24 @@ export default ({ componentId }: { componentId: string }) => {
           ? <Horizontal componentId={componentId} />
           : <Vertical componentId={componentId} />
       }
+      <TouchableOpacity style={styles.immersiveBtn} onPress={handleOpenImmersive} activeOpacity={0.7}>
+        <Text size={12} color="#FFFFFF">沉浸</Text>
+      </TouchableOpacity>
     </PageContent>
   )
 }
+
+const styles = StyleSheet.create({
+  immersiveBtn: {
+    position: 'absolute',
+    right: 10,
+    top: 44,
+    zIndex: 30,
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.30)',
+  },
+})

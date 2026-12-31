@@ -4,6 +4,7 @@ import kuwoSkin from './kuwo'
 import qqSkin from './qq'
 import kugouSkin from './kugou'
 import neteaseSkin from './netease'
+import auroraSkin from './aurora'
 
 /** 缺省皮肤 id，与 defaultSetting['theme.skinId'] 保持一致 */
 export const DEFAULT_SKIN_ID = 'default'
@@ -22,6 +23,7 @@ export const skins: SkinDefinition[] = [
   qqSkin,
   kugouSkin,
   neteaseSkin,
+  auroraSkin,
 ]
 
 /** 按 id 查找皮肤，未命中时回落到 default 皮肤 */

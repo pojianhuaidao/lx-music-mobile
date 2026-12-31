@@ -8,6 +8,7 @@ import {
   PlayDetail,
   SonglistDetail,
   Comment,
+  ImmersiveLyric,
   // Setting,
 } from '@/screens'
 import { Provider } from '@/store/Provider'
@@ -17,6 +18,7 @@ import {
   PLAY_DETAIL_SCREEN,
   SONGLIST_DETAIL_SCREEN,
   COMMENT_SCREEN,
+  IMMERSIVE_LYRIC_SCREEN,
   PACT_MODAL,
   UPDATE_MODAL,
   // SETTING_SCREEN,
@@ -60,6 +62,7 @@ export default () => {
   Navigation.registerComponent(PLAY_DETAIL_SCREEN, () => WrappedComponent(PlayDetail))
   Navigation.registerComponent(SONGLIST_DETAIL_SCREEN, () => WrappedComponent(SonglistDetail))
   Navigation.registerComponent(COMMENT_SCREEN, () => WrappedComponent(Comment))
+  Navigation.registerComponent(IMMERSIVE_LYRIC_SCREEN, () => WrappedComponent(ImmersiveLyric))
   Navigation.registerComponent(PACT_MODAL, () => WrappedComponent(PactModal))
   Navigation.registerComponent(UPDATE_MODAL, () => WrappedComponent(UpdateModal))
   // Navigation.registerComponent(SETTING_SCREEN, () => WrappedComponent(Setting))

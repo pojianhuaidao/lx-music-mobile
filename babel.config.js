@@ -32,5 +32,7 @@ module.exports = {
         },
       },
     ],
+    // Reanimated 要求该插件必须位于 plugins 数组末位
+    'react-native-reanimated/plugin',
   ],
 }
