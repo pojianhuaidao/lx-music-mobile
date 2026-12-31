@@ -174,6 +174,11 @@
   "metadata_edit_modal_file_name": "檔案名",
   "metadata_edit_modal_file_path": "檔案路徑",
   "metadata_edit_modal_form_album_name": "專輯",
+  "metadata_edit_modal_form_album_artist": "專輯藝術家",
+  "metadata_edit_modal_form_track": "音軌號",
+  "metadata_edit_modal_form_year": "年份",
+  "metadata_edit_modal_form_genre": "流派",
+  "metadata_edit_modal_form_comment": "備註",
   "metadata_edit_modal_form_lyric": "LRC 歌詞",
   "metadata_edit_modal_form_match_lyric": "線上匹配",
   "metadata_edit_modal_form_match_lyric_failed": "線上歌詞匹配失敗",
@@ -689,5 +694,13 @@
   "local_decode_kernel_auto_hint": "系統核心優先，遇到 ape、wma、dsf 等格式時自動切換到內建 FFmpeg 核心",
   "local_decode_kernel_system": "僅系統核心",
   "local_decode_kernel_system_hint": "不使用內建 FFmpeg 核心，ape、wma、dsf 等格式將無法播放",
-  "local_decode_kernel_tip": "切換後從下一首開始生效"
+  "local_decode_kernel_tip": "切換後從下一首開始生效",
+  "setting_other_startup_slideshow": "啟動輪播",
+  "setting_other_startup_slideshow_tip": "冷啟動進入主頁後全螢幕展示一次輪播圖，可隨時關閉",
+  "setting_other_builtin_user_api": "注入內建音源",
+  "setting_other_builtin_user_api_tip": "啟動時把內建融合音源腳本加入音源列表（預設關閉）",
+  "local_write_tag": "寫入歌曲標籤",
+  "local_write_tag_tip_ok": "標籤已寫入",
+  "local_write_tag_tip_fail": "標籤寫入失敗",
+  "local_write_tag_tip_unsupported": "僅支援 mp3 檔案"
 }

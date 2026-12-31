@@ -6,6 +6,8 @@ import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import Modal from './ModalWrapper'
 import { type LocalMusicInfo } from '@/store/local/state'
+import { writeLocalMusicTag } from '@/core/audioTag'
+import { toast } from '@/utils/tools'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoLocal
@@ -79,12 +81,30 @@ export default forwardRef<ListMenuType, Props>(({ onPlay, onPlayLater, onRemove,
     handleClose()
   }, [selectInfo, onDeleteFile, handleClose])
 
+  // write ID3v2.3 tag (pure JS replacement for jaudiotagger, mp3 only, single file)
+  const handleWriteTag = useCallback(() => {
+    const info = selectInfo
+    handleClose()
+    if (!info || info.selectedList.length > 0) return
+    void writeLocalMusicTag(info.musicInfo.meta.filePath, {
+      title: info.musicInfo.name,
+      artist: info.musicInfo.singer,
+      album: info.musicInfo.meta.albumName,
+    }).then((result) => {
+      toast(result.ok ? t('local_write_tag_tip_ok') : t('local_write_tag_tip_unsupported'))
+    }).catch((err: unknown) => {
+      console.error('write local music tag failed', err)
+      toast(t('local_write_tag_tip_fail'))
+    })
+  }, [selectInfo, handleClose, t])
+
   const menus: MenuItem[] = [
     { id: 'play', name: t('play'), icon: 'play', action: handlePlay },
     { id: 'playLater', name: t('play_later'), icon: 'play', action: handlePlayLater },
     { id: 'add', name: t('add_to'), icon: 'add-music', action: handleAdd },
     { id: 'remove', name: t('local_remove_music'), icon: 'remove', action: handleRemove },
     { id: 'deleteFile', name: t('local_delete_file'), icon: 'remove', action: handleDeleteFile },
+    { id: 'writeTag', name: t('local_write_tag'), icon: 'edit', action: handleWriteTag },
   ]
 
   return (

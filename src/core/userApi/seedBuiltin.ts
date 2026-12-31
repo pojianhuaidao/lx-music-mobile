@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import settingState from '@/store/setting/state'
 import { getData, saveData, getDataMultiple } from '@/plugins/storage'
 import { storageDataPrefix } from '@/config/constant'
 import { addUserApis, getUserApiList } from '@/utils/data'
@@ -16,7 +17,13 @@ const ASSET_DIR = 'lx-builtin-user-api'
  *   便于日后恢复：将其移回 android/app/src/main/assets/lx-builtin-user-api/ 后，
  *   将本开关改为 true 即可恢复原有注入行为（注册表 BUILTIN_USER_APIS 保持完整）。
  */
-const ENABLE_BUILTIN_USER_APIS: boolean = false
+const isBuiltinUserApiEnabled = (): boolean => {
+  try {
+    return settingState.setting['common.enableBuiltinUserApi']
+  } catch (err) {
+    return false
+  }
+}
 
 /**
  * 内置音源注册表（2026-10-07 更新：集成 36 个用户音源）。
@@ -63,6 +70,7 @@ const BUILTIN_USER_APIS = [
   { id: 'wuming', file: '無名.js', name: '無名' },
   { id: 'xingkong', file: '星空源.js', name: '星空源' },
   { id: 'cloud', file: '云端音源(免费版).js', name: '云端音源(免费版)' },
+  { id: 'lx_fusion', file: 'lx-fusion-v2.0.0.js', name: 'LX 全平台融合音源' },
 ] as const
 
 /**
@@ -76,7 +84,7 @@ const BUILTIN_USER_APIS = [
  * 2026-10-07 用户重新集成 聚合API接口 (CF) / ikun音源（中国香港服务器) / 独家音源 / lx.js
  * 等音源，juhe/ikun/lx 三条已重新注册为内置源，故从本列表移除，避免启动时误清新注入项。
  */
-type RemovedBuiltinUserApi = { id: string; name: string; hash: string }
+interface RemovedBuiltinUserApi { id: string, name: string, hash: string }
 const REMOVED_BUILTIN_USER_APIS: readonly RemovedBuiltinUserApi[] = []
 
 /**
@@ -114,7 +122,7 @@ export const seedBuiltinUserApis = async(): Promise<LX.UserApi.UserApiInfo[]> =>
   const list = await getUserApiList()
   if (Platform.OS !== 'android') return list
   // 内置音源注入已关闭：APK 不再内联任何音源脚本，直接返回现有列表
-  if (!ENABLE_BUILTIN_USER_APIS) return list
+  if (!isBuiltinUserApiEnabled()) return list
 
   // === 清理已移除内置源在旧版升级设备上的残留注入项 ===
   // 注入项存储 id 为 user_api_xxx 随机 id，无法按内置固定 id 直接匹配。
@@ -132,9 +140,9 @@ export const seedBuiltinUserApis = async(): Promise<LX.UserApi.UserApiInfo[]> =>
       const item = list[i]
       const script = datas[i]?.[1]
       const hit = REMOVED_BUILTIN_USER_APIS.find(r =>
-        r.id === item.id
-        || (typeof script === 'string' && r.hash === fnv1a32(script))
-        || normalizeName(item.name) === normalizeName(r.name),
+        r.id === item.id ||
+        (typeof script === 'string' && r.hash === fnv1a32(script)) ||
+        normalizeName(item.name) === normalizeName(r.name),
       )
       if (hit) {
         removedIds.push(item.id)
@@ -158,59 +166,59 @@ export const seedBuiltinUserApis = async(): Promise<LX.UserApi.UserApiInfo[]> =>
   // 清理失败不中断启动：若此处抛错，seedBuiltin 整体 reject 会导致 init 链中
   // setUserApiList(await seedBuiltinUserApis()) 不执行，UI 保留含重复的原始列表。
   try {
-  if (list.length > 0) {
-    const datas = await getDataMultiple(list.map(item => `${storageDataPrefix.userApi}${item.id}`))
-    const listHashes = datas.map(d => (typeof d?.[1] === 'string' ? fnv1a32(d[1] as string) : ''))
-    const matchedBuiltin = BUILTIN_USER_APIS.filter(item => list.some(li => normalizeName(li.name) === normalizeName(item.name)))
-    if (matchedBuiltin.length > 0) {
-      const assetResults = await Promise.allSettled(matchedBuiltin.map(item => readAssetFile(`${ASSET_DIR}/${item.file}`)))
-      const builtinHashes = new Map<string, string>() // 内置源 id -> 资产脚本 hash
-      for (let i = 0; i < matchedBuiltin.length; i++) {
-        const r = assetResults[i]
-        if (r.status === 'fulfilled') builtinHashes.set(matchedBuiltin[i].id, fnv1a32(r.value))
-      }
-      const removeIds: string[] = []
-      const reseedIds: string[] = [] // 需取消 seeded 标记的内置 id（内容更新后重新注入新版）
-      for (const item of matchedBuiltin) {
-        const bh = builtinHashes.get(item.id)
-        const matchedIdx: number[] = []
-        for (let i = 0; i < list.length; i++) {
-          if (normalizeName(list[i].name) === normalizeName(item.name)) matchedIdx.push(i)
+    if (list.length > 0) {
+      const datas = await getDataMultiple(list.map(item => `${storageDataPrefix.userApi}${item.id}`))
+      const listHashes = datas.map(d => (typeof d?.[1] === 'string' ? fnv1a32(d[1]) : ''))
+      const matchedBuiltin = BUILTIN_USER_APIS.filter(item => list.some(li => normalizeName(li.name) === normalizeName(item.name)))
+      if (matchedBuiltin.length > 0) {
+        const assetResults = await Promise.allSettled(matchedBuiltin.map(async item => readAssetFile(`${ASSET_DIR}/${item.file}`)))
+        const builtinHashes = new Map<string, string>() // 内置源 id -> 资产脚本 hash
+        for (let i = 0; i < matchedBuiltin.length; i++) {
+          const r = assetResults[i]
+          if (r.status === 'fulfilled') builtinHashes.set(matchedBuiltin[i].id, fnv1a32(r.value))
         }
-        if (matchedIdx.length === 0) continue
-        const keepIdx = bh ? matchedIdx.find(i => listHashes[i] === bh) : undefined
-        if (keepIdx !== undefined) {
-          // 存在与当前资产 hash 一致项（新版已注入），删除其余同名旧项/网络版
-          for (const idx of matchedIdx) {
-            if (idx !== keepIdx) removeIds.push(list[idx].id)
+        const removeIds: string[] = []
+        const reseedIds: string[] = [] // 需取消 seeded 标记的内置 id（内容更新后重新注入新版）
+        for (const item of matchedBuiltin) {
+          const bh = builtinHashes.get(item.id)
+          const matchedIdx: number[] = []
+          for (let i = 0; i < list.length; i++) {
+            if (normalizeName(list[i].name) === normalizeName(item.name)) matchedIdx.push(i)
           }
-        } else {
+          if (matchedIdx.length === 0) continue
+          const keepIdx = bh ? matchedIdx.find(i => listHashes[i] === bh) : undefined
+          if (keepIdx !== undefined) {
+          // 存在与当前资产 hash 一致项（新版已注入），删除其余同名旧项/网络版
+            for (const idx of matchedIdx) {
+              if (idx !== keepIdx) removeIds.push(list[idx].id)
+            }
+          } else {
           // 无与当前资产 hash 一致项：全部为旧版内容（内置源更新场景）或网络版同名项。
           // 按「同名即重复、以新文件为准」删除全部同名项，并取消该内置 id 的 seeded 标记，
           // 使其在下方注入流程中按最新资产重新注入。
-          for (const idx of matchedIdx) removeIds.push(list[idx].id)
-          if (bh && seededSet.has(item.id)) {
-            reseedIds.push(item.id)
-            seededSet.delete(item.id)
+            for (const idx of matchedIdx) removeIds.push(list[idx].id)
+            if (bh && seededSet.has(item.id)) {
+              reseedIds.push(item.id)
+              seededSet.delete(item.id)
+            }
           }
         }
-      }
-      if (removeIds.length > 0) {
-        console.log('seed builtin user api cleanup duplicates', removeIds)
-        // removeUserApi 不得改动调用方传入数组；此处显式传副本并基于 Set 同步 list，
-        // 避免因 removeIds 被破坏导致 UI 列表残留已删除项（存储已删、列表未同步的“幽灵重复”）
-        const removedIdSet = new Set(removeIds)
-        await removeUserApi([...removeIds])
-        for (let i = list.length - 1; i >= 0; i--) {
-          if (removedIdSet.has(list[i].id)) list.splice(i, 1)
+        if (removeIds.length > 0) {
+          console.log('seed builtin user api cleanup duplicates', removeIds)
+          // removeUserApi 不得改动调用方传入数组；此处显式传副本并基于 Set 同步 list，
+          // 避免因 removeIds 被破坏导致 UI 列表残留已删除项（存储已删、列表未同步的“幽灵重复”）
+          const removedIdSet = new Set(removeIds)
+          await removeUserApi([...removeIds])
+          for (let i = list.length - 1; i >= 0; i--) {
+            if (removedIdSet.has(list[i].id)) list.splice(i, 1)
+          }
+        }
+        if (reseedIds.length > 0) {
+          console.log('seed builtin user api reseed after update', reseedIds)
+          seededChanged = true
         }
       }
-      if (reseedIds.length > 0) {
-        console.log('seed builtin user api reseed after update', reseedIds)
-        seededChanged = true
-      }
     }
-  }
   } catch (err) {
     console.log('seed builtin user api cleanup duplicates failed', err)
   }
@@ -221,7 +229,7 @@ export const seedBuiltinUserApis = async(): Promise<LX.UserApi.UserApiInfo[]> =>
   if (pending.length > 0) {
     // 并发读取资产脚本（并行 IO），再一次性批量写入，减少首启持久化 IPC 次数
     const readResults = await Promise.allSettled(
-      pending.map(item => readAssetFile(`${ASSET_DIR}/${item.file}`)),
+      pending.map(async item => readAssetFile(`${ASSET_DIR}/${item.file}`)),
     )
     const scripts: string[] = []
     const succeededItems: typeof pending = []

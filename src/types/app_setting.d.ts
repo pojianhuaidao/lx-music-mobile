@@ -37,6 +37,16 @@ declare global {
       'common.isAgreePact': boolean
 
       /**
+       * 启动轮播：冷启动推送主页后是否覆盖展示一次轮播图
+       */
+      'common.startupSlideshow': boolean
+
+      /**
+       * 是否在启动时注入 assets/lx-builtin-user-api 下的内置音源脚本
+       */
+      'common.enableBuiltinUserApi': boolean
+
+      /**
        * 是否在键盘弹出时隐藏播放栏
        */
       'common.autoHidePlayBar': boolean

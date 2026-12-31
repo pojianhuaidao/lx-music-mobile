@@ -171,6 +171,11 @@
   "metadata_edit_modal_file_name": "文件名",
   "metadata_edit_modal_file_path": "文件路径",
   "metadata_edit_modal_form_album_name": "专辑名",
+  "metadata_edit_modal_form_album_artist": "专辑艺术家",
+  "metadata_edit_modal_form_track": "音轨号",
+  "metadata_edit_modal_form_year": "年份",
+  "metadata_edit_modal_form_genre": "流派",
+  "metadata_edit_modal_form_comment": "备注",
   "metadata_edit_modal_form_lyric": "LRC 歌词",
   "metadata_edit_modal_form_match_lyric": "在线匹配",
   "metadata_edit_modal_form_match_lyric_failed": "在线歌词匹配失败",
@@ -689,5 +694,13 @@
   "local_decode_kernel_auto_hint": "系统内核优先，遇到 ape、wma、dsf 等格式时自动切换到内置 FFmpeg 内核",
   "local_decode_kernel_system": "仅系统内核",
   "local_decode_kernel_system_hint": "不使用内置 FFmpeg 内核，ape、wma、dsf 等格式将无法播放",
-  "local_decode_kernel_tip": "切换后从下一首开始生效"
+  "local_decode_kernel_tip": "切换后从下一首开始生效",
+  "setting_other_startup_slideshow": "启动轮播",
+  "setting_other_startup_slideshow_tip": "冷启动进入主页后全屏展示一次轮播图，可随时关闭",
+  "setting_other_builtin_user_api": "注入内置音源",
+  "setting_other_builtin_user_api_tip": "启动时把内置融合音源脚本加入音源列表（默认关闭）",
+  "local_write_tag": "写入歌曲标签",
+  "local_write_tag_tip_ok": "标签已写入",
+  "local_write_tag_tip_fail": "标签写入失败",
+  "local_write_tag_tip_unsupported": "仅支持 mp3 文件"
 }

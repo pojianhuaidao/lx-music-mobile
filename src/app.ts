@@ -1,4 +1,4 @@
-﻿import '@/utils/errorHandle'
+import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
 import { bootLog, getBootLog } from '@/utils/bootLog'
 import '@/config/globalData'
@@ -63,6 +63,10 @@ void Promise.all([getFontSize(), windowSizeTools.init()]).then(async([fontSize])
     await navigations.pushHomeScreen().then(() => {
       Promise.resolve(handlePushedHomeScreen()).catch((err: any) => {
         console.error('[handlePushedHomeScreen] failed', err)
+      })
+      // 启动轮播：设置开启时覆盖展示一次，纯 RN 实现，动态加载避免拖慢启动
+      void import('@/components/StartupSlideshow').then(({ showStartupSlideshow }) => {
+        showStartupSlideshow()
       })
     }).catch((err: any) => {
       void tipDialog({

@@ -8,6 +8,10 @@ const defaultSetting: LX.AppSetting = {
   'common.sourceNameType': 'real',
   'common.shareType': 'system',
   'common.isAgreePact': true,
+  // 启动轮播：冷启动进入主页后覆盖展示一次轮播图（纯 RN 实现）
+  'common.startupSlideshow': false,
+  // 内置音源注入：开启后在启动时注入 assets/lx-builtin-user-api 下的音源脚本
+  'common.enableBuiltinUserApi': false,
   'common.autoHidePlayBar': true,
   'common.drawerLayoutPosition': 'left',
   'common.homePageScroll': true,

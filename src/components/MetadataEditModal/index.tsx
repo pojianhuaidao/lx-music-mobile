@@ -16,6 +16,8 @@ import MetadataForm, { defaultData, type Metadata, type MetadataFormType } from 
 import { log } from '@/utils/log'
 import { formatPlayTime2 } from '@/utils'
 import { unlink } from '@/utils/fs'
+import { readAudioTagFile, writeAudioTagFile, type AudioTagSnapshot } from '@/core/audioTagFile'
+import { isTagEditable } from '@/utils/audioTagCore'
 
 export type {
   Metadata,
@@ -33,6 +35,7 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
   const metadataFormRef = useRef<MetadataFormType>(null)
   const filePath = useRef<string>('')
+  const audioTagRef = useRef<AudioTagSnapshot>({ supported: false, format: 'unknown', tags: {} })
   const metadata = useRef<Metadata>({ ...defaultData })
   const [visible, setVisible] = useState(false)
   const [processing, setProcessing] = useState(false)
@@ -44,9 +47,12 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
       readMetadata(filePath),
       readPic(filePath).catch(() => ''),
       readLyric(filePath, false).catch(() => ''),
-    ]).then(async([_metadata, pic, lyric]) => {
+      readAudioTagFile(filePath).catch(() => ({ supported: false, format: 'unknown', tags: {} }) as AudioTagSnapshot),
+    ]).then(async([_metadata, pic, lyric, tagSnapshot]) => {
       if (!_metadata) return
       if (isUnmounted.current) return
+      audioTagRef.current = tagSnapshot
+      const tags = tagSnapshot.tags
       metadata.current = {
         name: _metadata.name,
         singer: _metadata.singer,
@@ -54,9 +60,14 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         pic,
         interval: formatPlayTime2(_metadata.interval),
         lyric,
+        albumArtist: tags.albumArtist ?? '',
+        track: tags.track ?? '',
+        year: tags.year ?? '',
+        genre: tags.genre ?? '',
+        comment: tags.comment ?? '',
       }
       requestAnimationFrame(() => {
-        metadataFormRef.current?.setForm(filePath, metadata.current)
+        metadataFormRef.current?.setForm(filePath, metadata.current, tagSnapshot.supported && isTagEditable(filePath))
       })
     })
   }
@@ -75,37 +86,72 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
 
   const handleUpdate = async() => {
     if (!metadataFormRef.current) return
-    let _metadata = metadataFormRef.current.getForm()
+    const _metadata = metadataFormRef.current.getForm()
     if (!_metadata.name) {
       toast(global.i18n.t('metadata_edit_modal_tip'), 'long')
       return
     }
     setProcessing(true)
     let isUpdated = false
+    // mp3/flac 由内置标签引擎统一写入（含扩展字段），避免原生写入覆盖已写入内容
+    const useTagWriter = audioTagRef.current.supported && isTagEditable(filePath.current)
     try {
-      if (
-        _metadata.name != metadata.current.name ||
-        _metadata.singer != metadata.current.singer ||
-        _metadata.albumName != metadata.current.albumName
-      ) {
-        isUpdated ||= true
-        await writeMetadata(filePath.current, {
-          name: _metadata.name,
-          singer: _metadata.singer,
-          albumName: _metadata.albumName,
-        })
-      }
-      if (_metadata.pic != metadata.current.pic) {
-        isUpdated ||= true
-        await writePic(filePath.current, _metadata.pic)
-        if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
-      }
-      if (_metadata.lyric != metadata.current.lyric) {
-        isUpdated ||= true
-        await writeLyric(filePath.current, _metadata.lyric)
+      if (useTagWriter) {
+        if (
+          _metadata.name != metadata.current.name ||
+          _metadata.singer != metadata.current.singer ||
+          _metadata.albumName != metadata.current.albumName ||
+          (_metadata.albumArtist ?? '') != (metadata.current.albumArtist ?? '') ||
+          (_metadata.track ?? '') != (metadata.current.track ?? '') ||
+          (_metadata.year ?? '') != (metadata.current.year ?? '') ||
+          (_metadata.genre ?? '') != (metadata.current.genre ?? '') ||
+          (_metadata.comment ?? '') != (metadata.current.comment ?? '') ||
+          _metadata.lyric != metadata.current.lyric
+        ) {
+          isUpdated ||= true
+          const ok = await writeAudioTagFile(filePath.current, {
+            title: _metadata.name,
+            artist: _metadata.singer,
+            album: _metadata.albumName,
+            albumArtist: _metadata.albumArtist,
+            track: _metadata.track,
+            year: _metadata.year,
+            genre: _metadata.genre,
+            comment: _metadata.comment,
+            lyric: _metadata.lyric,
+          })
+          if (!ok) throw new Error('write audio tag failed')
+        }
+        if (_metadata.pic != metadata.current.pic) {
+          isUpdated ||= true
+          await writePic(filePath.current, _metadata.pic)
+          if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
+        }
+      } else {
+        if (
+          _metadata.name != metadata.current.name ||
+          _metadata.singer != metadata.current.singer ||
+          _metadata.albumName != metadata.current.albumName
+        ) {
+          isUpdated ||= true
+          await writeMetadata(filePath.current, {
+            name: _metadata.name,
+            singer: _metadata.singer,
+            albumName: _metadata.albumName,
+          })
+        }
+        if (_metadata.pic != metadata.current.pic) {
+          isUpdated ||= true
+          await writePic(filePath.current, _metadata.pic)
+          if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
+        }
+        if (_metadata.lyric != metadata.current.lyric) {
+          isUpdated ||= true
+          await writeLyric(filePath.current, _metadata.lyric)
+        }
       }
     } catch (err: any) {
-      log.error(`save (${filePath.current}) metadata failed: \n${err.message}`)
+      log.error(`save (${filePath.current}) metadata failed: \n${err?.message ?? err}`)
       toast(global.i18n.t('metadata_edit_modal_failed'), 'long')
       return
     } finally {

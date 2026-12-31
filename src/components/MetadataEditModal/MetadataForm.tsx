@@ -19,6 +19,12 @@ export interface Metadata {
   pic: string
   lyric: string
   interval: string
+  // 以下为音频文件标签专有字段，仅 mp3/flac 可写
+  albumArtist?: string // 专辑艺术家
+  track?: string // 音轨号
+  year?: string // 年份
+  genre?: string // 流派
+  comment?: string // 备注
 }
 export const defaultData = {
   name: '',
@@ -27,10 +33,15 @@ export const defaultData = {
   pic: '',
   lyric: '',
   interval: '',
+  albumArtist: '',
+  track: '',
+  year: '',
+  genre: '',
+  comment: '',
 }
 
 export interface MetadataFormType {
-  setForm: (path: string, metadata: Metadata) => void
+  setForm: (path: string, tags: Metadata, tagEditable?: boolean) => void
   getForm: () => Metadata
 }
 
@@ -41,18 +52,21 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
   const [fileName, setFileName] = useState('')
   const filePath = useRef('')
   const [data, setData] = useState({ ...defaultData })
+  // 当前文件是否支持写入扩展标签字段（mp3/flac）
+  const [tagEditable, setTagEditable] = useState(false)
   const theme = useTheme()
   const isUnmounted = useUnmounted()
 
   useImperativeHandle(ref, () => ({
-    setForm(path, data) {
+    setForm(path, data, isTagEditable) {
       filePath.current = path
+      setTagEditable(!!isTagEditable)
       // setPath(path)
       void stat(path).then(info => {
         if (isUnmounted.current) return
         setFileName(info.name)
       })
-      setData(data)
+      setData({ ...defaultData, ...data })
     },
     getForm() {
       return {
@@ -60,6 +74,11 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         name: data.name.trim(),
         singer: data.singer.trim(),
         albumName: data.albumName.trim(),
+        albumArtist: (data.albumArtist ?? '').trim(),
+        track: (data.track ?? '').trim(),
+        year: (data.year ?? '').trim(),
+        genre: (data.genre ?? '').trim(),
+        comment: (data.comment ?? '').trim(),
       }
     },
   }))
@@ -177,6 +196,36 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
       return { ...data, lyric }
     })
   }, [])
+  const handleUpdateExtraAlbumArtist = useCallback((albumArtist: string) => {
+    if (albumArtist.length > 150) albumArtist = albumArtist.substring(0, 150)
+    setData(data => {
+      return { ...data, albumArtist }
+    })
+  }, [])
+  const handleUpdateExtraTrack = useCallback((track: string) => {
+    if (track.length > 30) track = track.substring(0, 30)
+    setData(data => {
+      return { ...data, track }
+    })
+  }, [])
+  const handleUpdateExtraYear = useCallback((year: string) => {
+    if (year.length > 30) year = year.substring(0, 30)
+    setData(data => {
+      return { ...data, year }
+    })
+  }, [])
+  const handleUpdateExtraGenre = useCallback((genre: string) => {
+    if (genre.length > 150) genre = genre.substring(0, 150)
+    setData(data => {
+      return { ...data, genre }
+    })
+  }, [])
+  const handleUpdateExtraComment = useCallback((comment: string) => {
+    if (comment.length > 500) comment = comment.substring(0, 500)
+    setData(data => {
+      return { ...data, comment }
+    })
+  }, [])
 
   return (
     <View style={styles.container}>
@@ -209,6 +258,39 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         onChanged={handleUpdateAlbumName}
         keyboardType="name-phone-pad" />
 
+      {
+        tagEditable
+          ? (
+              <>
+                <InputItem
+                  value={data.albumArtist ?? ''}
+                  label={t('metadata_edit_modal_form_album_artist')}
+                  onChanged={handleUpdateExtraAlbumArtist}
+                  keyboardType="name-phone-pad" />
+                <InputItem
+                  value={data.track ?? ''}
+                  label={t('metadata_edit_modal_form_track')}
+                  onChanged={handleUpdateExtraTrack}
+                  keyboardType="numbers-and-punctuation" />
+                <InputItem
+                  value={data.year ?? ''}
+                  label={t('metadata_edit_modal_form_year')}
+                  onChanged={handleUpdateExtraYear}
+                  keyboardType="numbers-and-punctuation" />
+                <InputItem
+                  value={data.genre ?? ''}
+                  label={t('metadata_edit_modal_form_genre')}
+                  onChanged={handleUpdateExtraGenre}
+                  keyboardType="name-phone-pad" />
+                <InputItem
+                  value={data.comment ?? ''}
+                  label={t('metadata_edit_modal_form_comment')}
+                  onChanged={handleUpdateExtraComment}
+                  keyboardType="default" />
+              </>
+            )
+          : null
+      }
       <PicItem
         value={data.pic}
         label={t('metadata_edit_modal_form_pic')}
