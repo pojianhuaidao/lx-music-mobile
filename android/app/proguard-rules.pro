@@ -36,3 +36,11 @@
     native <methods>;
 }
 
+# React Native Skia（沉浸式歌词页 Skia 画布）
+# native 侧通过 JNI 反射访问 Java 类的 HybridData 字段并注册 View，
+# release 开启 R8 后若裁剪该字段会出现 NoSuchFieldError: mHybridData
+-keep class com.shopify.reactnative.skia.** { *; }
+-keepclassmembers class com.shopify.reactnative.skia.** { *; }
+-keep class com.facebook.jni.HybridData { *; }
+-keepclassmembers class * { @com.facebook.proguard.annotations.DoNotStrip <fields>; }
+-keepclassmembers class * { @com.facebook.proguard.annotations.DoNotStrip <methods>; }
