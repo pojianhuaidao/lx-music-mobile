@@ -67,6 +67,10 @@ const parseHex = (hex: string): [number, number, number] | null => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
+/** RGB 三元组转回 #RRGGBB */
+const toHex = (rgb: [number, number, number]): string =>
+  `#${rgb.map(c => c.toString(16).padStart(2, '0')).join('')}`
+
 /**
  * 生成 Skia 可用的 rgba 串
  *
@@ -93,8 +97,85 @@ const mixHex = (a: string, b: string): string => {
   const ca = parseHex(a)
   const cb = parseHex(b)
   if (!ca || !cb) return a
-  const ch = ca.map((v, i) => Math.round((v + cb[i]) / 2))
-  return `#${ch.map(c => c.toString(16).padStart(2, '0')).join('')}`
+  return toHex(ca.map((v, i) => Math.round((v + cb[i]) / 2)) as [number, number, number])
+}
+
+/** 按比例把颜色向白色混合（不改色相，只提亮度） */
+const withWhite = (rgb: [number, number, number], amount: number): [number, number, number] => [
+  Math.round(rgb[0] + (255 - rgb[0]) * amount),
+  Math.round(rgb[1] + (255 - rgb[1]) * amount),
+  Math.round(rgb[2] + (255 - rgb[2]) * amount),
+]
+
+/** 相对亮度（0~1，按人眼权重） */
+const lumaOf = (rgb: [number, number, number]): number =>
+  (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
+
+/** 高亮色的基础提亮比例：保留色相的前提下先抬一档亮度 */
+const ACCENT_LIGHTEN = 0.28
+/** 高亮色的亮度下限：低于这个值在 #05070D 深底上就会糊进背景 */
+const ACCENT_MIN_LUMA = 0.66
+
+/**
+ * 品牌色 -> 深底上可读的高亮色
+ *
+ * 与 skin/kit/PlayDetail 的 lighten + ensureLuma 是同一套思路：
+ * 1. 先按固定比例向白色混合，保留色相的同时把亮度抬起来；
+ * 2. 再施加亮度下限——绯夜的红、苔原的绿、以及浅色模式下的深色板本身就偏暗，
+ *    提一档仍压不住近黑底，就继续向白色混合，直到达到 ACCENT_MIN_LUMA。
+ * 浅色品牌色（鎏金的金、海盐的亮青）第一步就已达标，不会被过度漂白、色相得以保留。
+ * 取不到合法色值时返回 fallback（默认皮肤的原始蓝），绝不渲染出异常颜色。
+ */
+const toReadableAccent = (hex: string, fallback: string): string => {
+  const rgb = parseHex(hex)
+  if (!rgb) return fallback
+  let cur = withWhite(rgb, ACCENT_LIGHTEN)
+  for (let k = 0.05; k <= 1 && lumaOf(cur) < ACCENT_MIN_LUMA; k += 0.05) {
+    cur = withWhite(rgb, Math.min(ACCENT_LIGHTEN + k, 1))
+  }
+  return toHex(cur)
+}
+
+/** 改造前写死的蓝紫高亮（默认皮肤必须完全沿用这个原值及其 0.72 / 0.18 / 0.45 透明度） */
+const FALLBACK_ACCENT = '#8FB6FF'
+
+/** 页面内的高亮色集合：当前行歌词 / 副歌词 / 进度填充 / 播放键 */
+type HighlightColors = {
+  /** 卡拉OK 当前行亮字，同时用于底部进度填充 */
+  active: string
+  /** 当前行副歌词（同色相，保持原来的 0.72 透明度） */
+  activeSub: string
+  /** 播放键底色（同色相，保持原来的 0.18 透明度） */
+  playFill: string
+  /** 播放键描边（同色相，保持原来的 0.45 透明度） */
+  playBorder: string
+}
+
+/**
+ * 取当前皮肤的高亮色
+ *
+ * 沉浸页原本把高亮写死成蓝色 #8FB6FF，苔原/鎏金/绯夜下背景已经变绿变金，
+ * 歌词与进度条却仍是蓝色，观感割裂。这里统一改为皮肤主色（brand），
+ * 透明度、尺寸、遮罩与动画一律不动，只换色相来源：
+ * - 默认皮肤直接用原始蓝 #8FB6FF，各处与改造前逐值一致；
+ * - 其余皮肤走 toReadableAccent，保证深底对比度，同时尽量保留品牌色相。
+ */
+const useHighlightColors = (): HighlightColors => {
+  const skin = useSkin()
+  const env = useKit(skin)
+  const brand = env.colors.brand
+
+  return useMemo(() => {
+    const active = skin.id === DEFAULT_SKIN_ID
+      ? FALLBACK_ACCENT
+      : toReadableAccent(brand, FALLBACK_ACCENT)
+    return {
+      active,
+      activeSub: toRgba(active, 0.72, FALLBACK_ACCENT),
+      playFill: toRgba(active, 0.18, FALLBACK_ACCENT),
+      playBorder: toRgba(active, 0.45, FALLBACK_ACCENT),
+    }
+  }, [skin.id, brand])
 }
 
 /**
@@ -203,7 +284,21 @@ const AuroraBackdrop = memo(({ width, height, blobs }: { width: number, height: 
 })
 
 /** 卡拉 OK 式歌词行：底层暗字撑开宽度，上层亮字按进度裁剪 */
-const KaraokeLine = memo(({ text, ratio, subText }: { text: string, ratio: number, subText?: string }) => {
+const KaraokeLine = memo(({
+  text,
+  ratio,
+  subText,
+  activeColor,
+  activeSubColor,
+}: {
+  text: string
+  ratio: number
+  subText?: string
+  /** 当前行亮字颜色，跟随皮肤主题色 */
+  activeColor: string
+  /** 当前行副歌词颜色，与亮字同色相、低一档透明度 */
+  activeSubColor: string
+}) => {
   const [lineWidth, setLineWidth] = useState(0)
   const fillRatio = clamp01(ratio)
   const handleInnerLayout = (e: LayoutChangeEvent) => {
@@ -222,8 +317,8 @@ const KaraokeLine = memo(({ text, ratio, subText }: { text: string, ratio: numbe
             绝不能再让父级 alignItems 居中定位绝对子元素，否则宽度一变就整体漂移成双影。 */}
         <View pointerEvents="none" style={[styles.karaokeMask, { width: lineWidth * fillRatio }]}>
           <View style={{ width: lineWidth }}>
-            <Text style={styles.karaokeActive} numberOfLines={1}>{text}</Text>
-            <Text style={styles.karaokeActiveSub} numberOfLines={1}>{subText || ' '}</Text>
+            <Text style={[styles.karaokeActive, { color: activeColor }]} numberOfLines={1}>{text}</Text>
+            <Text style={[styles.karaokeActiveSub, { color: activeSubColor }]} numberOfLines={1}>{subText || ' '}</Text>
           </View>
         </View>
       </View>
@@ -239,6 +334,8 @@ const IdleLine = memo(({ text }: { text: string }) => {
 export default memo(({ componentId }: { componentId: string }) => {
   const winSize = useWindowSize()
   const blobs = useBlobPalette()
+  // 高亮色与光斑取自同一套 skin/useKit 入口，默认皮肤在其内部直接短路成原始蓝
+  const highlight = useHighlightColors()
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
   const progress = useProgress()
@@ -293,7 +390,15 @@ export default memo(({ componentId }: { componentId: string }) => {
       <View style={styles.lyricArea} pointerEvents="none">
         {prevLines.map((text, i) => <IdleLine key={`p${i}`} text={text} />)}
         {current
-          ? <KaraokeLine text={current.text} subText={subText} ratio={ratio} />
+          ? (
+            <KaraokeLine
+              text={current.text}
+              subText={subText}
+              ratio={ratio}
+              activeColor={highlight.active}
+              activeSubColor={highlight.activeSub}
+            />
+          )
           : <Text style={styles.emptyTip}>暂无歌词</Text>
         }
         {nextLines.map((text, i) => <IdleLine key={`n${i}`} text={text} />)}
@@ -301,7 +406,9 @@ export default memo(({ componentId }: { componentId: string }) => {
 
       <View style={styles.footer}>
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${progressRatio * 100}%` }]} />
+          <View
+            style={[styles.progressFill, { width: `${progressRatio * 100}%`, backgroundColor: highlight.active }]}
+          />
         </View>
         <View style={styles.timeRow}>
           <Text style={styles.timeText}>{formatTime(progress.nowPlayTime)}</Text>
@@ -311,7 +418,11 @@ export default memo(({ componentId }: { componentId: string }) => {
           <TouchableOpacity style={styles.ctrlBtn} onPress={() => { void playPrev() }} activeOpacity={0.6}>
             <Icon name="prevMusic" color="#FFFFFF" size={24} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.playBtn} onPress={togglePlay} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={[styles.playBtn, { backgroundColor: highlight.playFill, borderColor: highlight.playBorder }]}
+            onPress={togglePlay}
+            activeOpacity={0.7}
+          >
             <Icon name={isPlay ? 'pause' : 'play'} color="#FFFFFF" size={30} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.ctrlBtn} onPress={() => { void playNext() }} activeOpacity={0.6}>
@@ -388,15 +499,16 @@ const styles = StyleSheet.create({
   },
   karaokeIdle: {
     // 0.34 在 #05070D 深底上只有 ~3:1 的对比度，暗字几乎读不出来；
-    // 提到 0.5 后对比度约 5:1，而亮字（#8FB6FF 满不透明）比它明显更亮、且偏蓝，
-    // 逐字填充的进度仍然一眼可辨，不会因为提亮暗字而丢掉卡拉 OK 的层次
+    // 提到 0.5 后对比度约 5:1，而亮字是满不透明、且经过亮度下限保障（luma ≥ 0.66）的主题高亮色，
+    // 始终比这层白暗字更亮更醒目，逐字填充的进度仍然一眼可辨，不会因为提亮暗字而丢掉卡拉 OK 的层次
     color: 'rgba(255,255,255,0.5)',
     fontSize: setSpText(24),
     fontWeight: '600',
     textAlign: 'center',
   },
   karaokeActive: {
-    color: '#8FB6FF',
+    // 颜色由 useHighlightColors 按当前皮肤主色注入（样式数组里的后一项覆盖此处），
+    // 默认皮肤仍是 #8FB6FF；字号/字重/对齐保持原值
     fontSize: setSpText(24),
     fontWeight: '600',
     textAlign: 'center',
@@ -409,7 +521,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   karaokeActiveSub: {
-    color: 'rgba(143,182,255,0.72)',
+    // 与亮字同色相，透明度沿用改造前的 0.72（默认皮肤即 rgba(143,182,255,0.72)）
     fontSize: setSpText(13),
     marginTop: 4,
     textAlign: 'center',
@@ -442,7 +554,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#8FB6FF',
+    // 底色由 useHighlightColors 注入，与当前行亮字同色，默认皮肤仍是 #8FB6FF
   },
   timeRow: {
     flexDirection: 'row',
@@ -472,8 +584,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(143,182,255,0.18)',
+    // 底色/描边由 useHighlightColors 注入（透明度仍为 0.18 / 0.45），
+    // 默认皮肤即原来的 rgba(143,182,255,0.18) 与 rgba(143,182,255,0.45)
     borderWidth: 1,
-    borderColor: 'rgba(143,182,255,0.45)',
   },
 })
