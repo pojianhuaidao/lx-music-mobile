@@ -33,6 +33,14 @@ const HEADER_BTN = 34
 const COVER_GAP = 24
 /** 歌词区与底部 footer 之间的安全间距：任何版式下歌词末行都不被进度条/控件压线 */
 const LYRIC_SAFE_GAP = 12
+/**
+ * footer 底部呼吸空间的净增幅（dp）
+ *
+ * footer 一旦长高，正文区实测高度就等量变小，而封面尺寸是由正文区高度推导出来的，
+ * 所以这 10dp 必须从封面推导里补回来（见 coverSize 的 baseH），否则封面会跟着缩水。
+ * 数值与 createStyles 里 footer paddingTop(+4)/paddingBottom(+4)/controlWrap marginTop(+2) 之和一致。
+ */
+const FOOTER_GROWTH = 10
 
 type GlowProps = {
   color: string
@@ -223,7 +231,10 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
   // 封面尺寸完全依据正文区实测尺寸推导：先保证不溢出，再决定大小
   const coverSize = useMemo(() => {
     const baseW = bodySize.width || winSize.width * 0.8
-    const baseH = bodySize.height || Math.max(winSize.height - statusBarHeight - HEADER_HEIGHT - 110, 140)
+    // footer 增高的部分加回来：正文实测高度比改前小 FOOTER_GROWTH，
+    // 补回后 baseH 与改前一致，封面尺寸不随 footer 变化而缩水
+    const rawH = bodySize.height || Math.max(winSize.height - statusBarHeight - HEADER_HEIGHT - 110, 140)
+    const baseH = rawH + FOOTER_GROWTH
     let size: number
     if (isHorizontal) {
       // 车机横屏画布极宽，旧值只取到 0.28 屏宽，封面缩在中间像个小图标；放大到 0.34 并吃掉更多正文高
@@ -469,13 +480,14 @@ const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => 
       paddingBottom: LYRIC_SAFE_GAP,
     },
     footer: {
-      // 间距全部由 lyricWrap 的 paddingBottom 提供：footer 高度一旦变化，
-      // 正文区实测高度就跟着变，封面尺寸（由正文区高度推导）也会被连带改动。
-      paddingTop: 6,
-      paddingBottom: 2,
+      // 播放栏原来被收得过窄，控件贴着底边；这里把上下呼吸空间放开一档
+      //（paddingTop 6→10、paddingBottom 2→6、controlWrap marginTop 10→12，合计 +10dp），
+      // 多出来的高度由 coverSize 里的 FOOTER_GROWTH 补偿，封面尺寸不受影响。
+      paddingTop: 10,
+      paddingBottom: 6,
     },
     controlWrap: {
-      marginTop: 10,
+      marginTop: 12,
       alignItems: 'center',
     },
   })

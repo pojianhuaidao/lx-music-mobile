@@ -31,6 +31,29 @@ const BAR_GAP = 10
 const BAR_PAD_H = 18
 
 /**
+ * 迷你播放条底色透明度
+ *
+ * 播放条常驻首页底部，不透明卡片底色等于把下面内容整条遮住；
+ * 0.7 让底下背景透出来，同时保证歌名/歌手/图标与底色的对比度仍在可读区间。
+ */
+const BAR_BG_ALPHA = 0.7
+
+/**
+ * hex 转 rgba（仅本文件内部使用，不改公共模块）
+ *
+ * 主题色板只提供不透明 hex，这里就地换算成半透明底；
+ * 主题允许自定义非 hex 色值（rgba/命名色），取不到时原样返回，避免渲染异常色。
+ */
+const toRgba = (color: string, alpha: number) => {
+  const m = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(color)
+  if (!m) return color
+  let hex = m[1]
+  if (hex.length === 3) hex = hex.split('').map(c => c + c).join('')
+  const n = parseInt(hex, 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`
+}
+
+/**
  * 全部取固定 dp，不再走 scaleSizeH/scaleSizeW。
  *
  * scaleSizeH 的结果会再乘一次 global.lx.fontSize（应用内字号倍率），车机上字号开到 1.2 以上时，
@@ -152,19 +175,23 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
   const gap = metrics.gap
   const padH = 14
   const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
+  // 整条底由不透明卡片色改为半透明，透出下层背景，不再压住其它内容；
+  // 浮动形态再叠一层极淡的浅色描边，避免半透明后边界糊掉、失去层次。
+  const barBg = toRgba(colors.card, BAR_BG_ALPHA)
+  const barEdge = isFloat ? toRgba(colors.textPrimary, 0.14) : colors.divider
   return createStyle({
     container: {
       flexDirection: 'row',
       alignItems: 'center',
       height: metrics.barH,
       paddingHorizontal: padH,
-      backgroundColor: colors.card,
+      backgroundColor: barBg,
       borderRadius: isFloat ? radius : 0,
       marginHorizontal: isFloat ? 12 : 0,
       marginBottom: isFloat ? 5 : 0,
       borderTopWidth: isFloat ? 0 : 1,
       borderWidth: isFloat ? 1 : 0,
-      borderColor: colors.divider,
+      borderColor: barEdge,
       overflow: 'hidden',
     },
     main: {

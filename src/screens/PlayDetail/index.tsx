@@ -57,9 +57,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     zIndex: 30,
-    height: 26,
+    // 高度不再写死：车机字号倍率会把「沉浸」两字的行高撑过 26dp，固定 height 会截掉下半截。
+    // 改用 minHeight 兜底 + 上下对称内衬，字号倍率为 1 时仍然是 26dp 的胶囊，
+    // 字号放大时按钮自己长高，文字始终完整。
+    minHeight: 26,
+    paddingVertical: 4,
     paddingHorizontal: 10,
-    borderRadius: 13,
+    // 999 在 26dp 高度下等价于原来的 13（= 高度一半），长高后仍保持胶囊形
+    borderRadius: 999,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0.30)',
