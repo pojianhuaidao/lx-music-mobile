@@ -6,6 +6,7 @@ import { scaleSizeW } from '@/utils/pixelRatio'
 import { memo, type ComponentProps } from 'react'
 import { useTextShadow, useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { getIconSetOfSkin } from '@/skin/iconSets'
 import { StyleSheet, type StyleProp, type TextStyle } from 'react-native'
 
 // import IconAntDesign from 'react-native-vector-icons/AntDesign'
@@ -47,8 +48,9 @@ interface IconProps extends Omit<ComponentProps<IconType>, 'style'> {
 export const Icon = memo(({ size = 15, rawSize, color, style, ...props }: IconProps) => {
   const theme = useTheme()
   const textShadow = useTextShadow()
-  const iconTheme = useSettingValue('common.iconTheme')
-  const IconSet = ICON_SETS[iconTheme]
+  // 图标风格跟随主题：每个主题自带一套控件图标，不再提供全局图标主题开关
+  const skinId = useSettingValue('theme.skinId')
+  const IconSet = ICON_SETS[getIconSetOfSkin(skinId)]
   const newStyle = textShadow ? StyleSheet.compose({
     textShadowColor: theme['c-primary-dark-300-alpha-800'],
     textShadowOffset: { width: 0.2, height: 0.2 },

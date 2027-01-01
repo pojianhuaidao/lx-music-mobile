@@ -2,7 +2,6 @@ import { memo } from 'react'
 
 // import Section from '../../components/Section'
 import Theme from './Theme'
-import IconTheme from './IconTheme'
 import IsAutoTheme from './IsAutoTheme'
 import IsHideBgDark from './IsHideBgDark'
 import IsDynamicBg from './IsDynamicBg'
@@ -17,7 +16,6 @@ export default memo(() => {
       <GlassBg />
       <Theme />
       <Skin />
-      <IconTheme />
       <IsAutoTheme />
       <IsHideBgDark />
       <IsDynamicBg />

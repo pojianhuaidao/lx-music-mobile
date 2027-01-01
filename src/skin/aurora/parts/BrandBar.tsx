@@ -16,7 +16,7 @@ interface TabItem {
   label: string
 }
 
-/** 极光顶部导航：发现 / 排行 / 收藏 / 本地 */
+/** 极光顶部导航：发�?/ 排行 / 收藏 / 本地 */
 export const AURORA_TABS: TabItem[] = [
   { id: 'nav_songlist', label: '发现' },
   { id: 'nav_top', label: '排行' },
@@ -26,20 +26,20 @@ export const AURORA_TABS: TabItem[] = [
 
 interface BrandBarProps {
   activeId: AuroraNavId
-  /** 竖屏使用更大的品牌字号与更大的点击热区 */
+  /** 竖屏使用更大的品牌字号与更大的点击热�?*/
   compact?: boolean
   onOpen: (id: AuroraNavId) => void
 }
 
 /**
- * 极光音乐品牌栏 + 分类 tab
+ * 极光音乐品牌�?+ 分类 tab
  *
- * 版式对齐 极光 车机版：左侧红色品牌标题 + 次级蓝标记，中部胶囊 tab，右侧搜索与设置入口。
+ * 版式对齐 极光 车机版：左侧红色品牌标题 + 次级蓝标记，中部胶囊 tab，右侧搜索与设置入口�?
  */
 export default memo(({ activeId, compact = false, onOpen }: BrandBarProps) => {
   const { palette: skinPalette, on: skinOn } = useAuroraTheme()
   const styles = useMemo(() => createStyles(skinPalette, skinOn, compact), [skinPalette, skinOn, compact])
-  // 导航项按「文字长度 + 实际渲染字号」显式算出固定宽度（含最小宽度兜底），并整条横向可滚：
+  // 导航项按「文字长�?+ 实际渲染字号」显式算出固定宽度（含最小宽度兜底），并整条横向可滚�?
   // 窄横屏下任何一项都不会被压缩或裁切，也保证 ScrollView 有真实的横向滚动范围
   const navTabs = useMemo(() => getNavTabMetrics({
     padH: scaleSizeW(compact ? 15 : 12),
@@ -87,7 +87,7 @@ export default memo(({ activeId, compact = false, onOpen }: BrandBarProps) => {
         })}
       </ScrollView>
       <TouchableOpacity activeOpacity={0.7} onPress={() => { onOpen('nav_search') }} style={styles.searchBtn}>
-        <Icon name="search" size={compact ? 18 : 16} color={skinPalette.textPrimary} />
+        <Icon name="search-2" size={compact ? 18 : 16} color={skinPalette.textPrimary} />
       </TouchableOpacity>
       <TouchableOpacity activeOpacity={0.7} onPress={() => { onOpen('nav_setting') }} style={styles.settingBtn}>
         <Icon name="setting" size={compact ? 18 : 16} color={skinPalette.textPrimary} />
@@ -102,12 +102,12 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor, compact
     alignItems: 'center',
     paddingHorizontal: scaleSizeW(compact ? 16 : 14),
     height: scaleSizeH(compact ? 52 : 46),
-  },  // 导航条容器：占满左侧与右侧按钮之间的剩余宽度，内容超出即可横向滚动
-  // 不固定高度（按内容自适应），避免极端缩放下导航项在垂直方向被裁
+  },  // 导航条容器：占满左侧与右侧按钮之间的剩余宽度，内容超出即可横向滚�?
+  // 不固定高度（按内容自适应），避免极端缩放下导航项在垂直方向被�?
   tabScroll: {
     flex: 1,
   },
-  // 内容容器：显式横向排布 + 固定总宽（由 tabLayout 注入），保证内容宽于视口时可横向滚动
+  // 内容容器：显式横向排�?+ 固定总宽（由 tabLayout 注入），保证内容宽于视口时可横向滚动
   tabList: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -116,7 +116,7 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor, compact
     paddingRight: scaleSizeW(8),
   },
   tabItem: {
-    // 关键：宽度由「文字宽度 + 内边距」显式算出（见 tabLayout），不参与任何压缩/分配
+    // 关键：宽度由「文字宽�?+ 内边距」显式算出（�?tabLayout），不参与任何压�?分配
     flexGrow: 0,
     flexShrink: 0,
     alignItems: 'center',

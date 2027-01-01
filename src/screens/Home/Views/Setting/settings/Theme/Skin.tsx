@@ -10,6 +10,7 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
 import { skins } from '@/skin'
+import { normalizeSkinId } from '@/skin/iconSets'
 
 export default memo(() => {
   const t = useI18n()
@@ -28,7 +29,7 @@ export default memo(() => {
             <View key={id} style={styles.item}>
               <CheckBox
                 marginRight={8}
-                check={skinId == id}
+                check={normalizeSkinId(skinId) == id}
                 label={name}
                 onChange={() => { updateSetting({ 'theme.skinId': id }) }}
                 need
