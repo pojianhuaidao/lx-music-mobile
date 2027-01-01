@@ -6,6 +6,8 @@ import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
+import { DEFAULT_SKIN_ID, useSkin } from '@/skin'
+import { useKit } from '@/skin/kit/env'
 import { useIsPlay, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { togglePlay, playNext, playPrev } from '@/core/player/player'
 import { useLrcPlay, useLrcSet } from '@/plugins/lyric'
@@ -33,8 +35,106 @@ const formatTime = (sec: number) => {
   return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`
 }
 
+/** 三层光斑的色相集合（十六进制，alpha 与半径在渲染处给死） */
+type BlobPalette = {
+  /** 主光斑（左上，半径 0.46 屏宽） */
+  primary: string
+  /** 次光斑（右上，半径 0.40 屏宽） */
+  secondary: string
+  /** 点缀光斑（下方，半径 0.34 屏宽） */
+  accent: string
+}
+
+/**
+ * 改造前的原始蓝紫青
+ *
+ * 默认皮肤（洛雪原版）不接管任何版式，沉浸页必须与改造前逐像素一致，
+ * 因此它不走下面那套主题取色，直接使用改造前的这三个原值。
+ */
+const FALLBACK_BLOBS: BlobPalette = {
+  primary: '#5B8DEF', // rgba(91,141,239)
+  secondary: '#7C5CFF', // rgba(124,92,255)
+  accent: '#38D5C4', // rgba(56,213,196)
+}
+
+const HEX_RE = /^#([0-9a-fA-F]{6})$/
+
+/** 解析 #RRGGBB，解析不了返回 null，由调用方决定回退 */
+const parseHex = (hex: string): [number, number, number] | null => {
+  const m = HEX_RE.exec(hex.trim())
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+/**
+ * 生成 Skia 可用的 rgba 串
+ *
+ * 色值非法时退回 fallback（默认皮肤的原始色），任何情况下都不会渲染出异常颜色或抛错。
+ */
+const toRgba = (hex: string, alpha: number, fallbackHex: string): string => {
+  const rgb = parseHex(hex) ?? parseHex(fallbackHex) ?? [0, 0, 0]
+  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`
+}
+
+/**
+ * 生成径向渐变的两个色标
+ *
+ * 结构固定为「主色 alpha → 同色 alpha 0」，只换色相不动透明度，
+ * 保证不同主题下的光斑层次完全一致，只有颜色不同。
+ */
+const blobStops = (hex: string, alpha: number, fallbackHex: string): string[] => [
+  toRgba(hex, alpha, fallbackHex),
+  toRgba(hex, 0, fallbackHex),
+]
+
+/** 两色各半混色，用于主题没有独立点缀色时保住第三层色相 */
+const mixHex = (a: string, b: string): string => {
+  const ca = parseHex(a)
+  const cb = parseHex(b)
+  if (!ca || !cb) return a
+  const ch = ca.map((v, i) => Math.round((v + cb[i]) / 2))
+  return `#${ch.map(c => c.toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * 取当前皮肤的光斑配色
+ *
+ * 沉浸页底色固定是近黑舞台（#05070D），所以这里只借皮肤的三个色相：
+ * 品牌色 -> 主光斑、次强调色 -> 次光斑、点缀色 -> 点缀光斑，
+ * 透明度、半径比例、blendMode 全部保持在渲染处，不随主题变化。
+ *
+ * 三条兜底：
+ * - 默认皮肤直接用原始蓝紫青，避免被基线色板的洛雪绿染色（默认皮肤必须零视觉变化）；
+ * - 鎏金 / 苔原 / 海盐 的 spot 与 brandAlt 同值，此时第三团取两色混色，
+ *   否则两团光斑同色、三层色相层次就丢了；
+ * - 任何一环取不到合法 #RRGGBB（含字段缺失），该层回退到原始色，绝不让取色引发崩溃。
+ */
+const useBlobPalette = (): BlobPalette => {
+  const skin = useSkin()
+  // useKit 负责把色板补成 KitEnv：spot 缺省时已经回落到 brandAlt，昼夜也由它统一处理
+  const env = useKit(skin)
+  const { brand, brandAlt, spot } = env.colors
+
+  return useMemo(() => {
+    if (skin.id === DEFAULT_SKIN_ID) return FALLBACK_BLOBS
+
+    const primary = parseHex(brand) ? brand.trim() : FALLBACK_BLOBS.primary
+    const secondary = parseHex(brandAlt) ? brandAlt.trim() : FALLBACK_BLOBS.secondary
+    let accent = parseHex(spot) ? spot.trim() : FALLBACK_BLOBS.accent
+
+    // 点缀色与主/次色相同时混出中间调，让第三团光斑仍然是一个独立色相
+    const accentLower = accent.toLowerCase()
+    if (accentLower === secondary.toLowerCase() || accentLower === primary.toLowerCase()) {
+      accent = mixHex(primary, secondary)
+    }
+
+    return { primary, secondary, accent }
+  }, [skin.id, brand, brandAlt, spot])
+}
+
 /** Skia 动态背景：三层渐变光斑 + 底部呼吸光带 */
-const AuroraBackdrop = memo(({ width, height }: { width: number, height: number }) => {
+const AuroraBackdrop = memo(({ width, height, blobs }: { width: number, height: number, blobs: BlobPalette }) => {
   const time = useSharedValue(0)
   const x1 = useSharedValue(width * 0.3)
   const y1 = useSharedValue(height * 0.25)
@@ -71,19 +171,32 @@ const AuroraBackdrop = memo(({ width, height }: { width: number, height: number 
       <Rect x={0} y={0} width={width} height={height}>
         <LinearGradient start={vec(0, 0)} end={vec(width, height)} colors={['#05070D', '#0A1020', '#05070D']} />
       </Rect>
+      {/* 三层光斑的色相来自当前皮肤（品牌色 / 次强调色 / 点缀色），
+          alpha 0.55 / 0.50 / 0.34 与半径比例、screen 混合模式都保持改造前的原值，
+          只替换颜色来源，所以层次与呼吸节奏和原来完全一致 */}
       <Group blendMode="screen">
         <Circle cx={x1} cy={y1} r={width * 0.46}>
-          <RadialGradient c={c1} r={width * 0.46} colors={['rgba(91,141,239,0.55)', 'rgba(91,141,239,0)']} />
+          <RadialGradient c={c1} r={width * 0.46} colors={blobStops(blobs.primary, 0.55, FALLBACK_BLOBS.primary)} />
         </Circle>
         <Circle cx={x2} cy={y2} r={width * 0.40}>
-          <RadialGradient c={c2} r={width * 0.40} colors={['rgba(124,92,255,0.50)', 'rgba(124,92,255,0)']} />
+          <RadialGradient c={c2} r={width * 0.40} colors={blobStops(blobs.secondary, 0.50, FALLBACK_BLOBS.secondary)} />
         </Circle>
         <Circle cx={x3} cy={y3} r={width * 0.34}>
-          <RadialGradient c={c3} r={width * 0.34} colors={['rgba(56,213,196,0.34)', 'rgba(56,213,196,0)']} />
+          <RadialGradient c={c3} r={width * 0.34} colors={blobStops(blobs.accent, 0.34, FALLBACK_BLOBS.accent)} />
         </Circle>
       </Group>
+      {/* 底部呼吸光带原本与第二团光斑同色，跟着同一个色相走，
+          否则主题换成暖色后底部仍残留紫调，整页又回到「蓝紫底」的观感；
+          它的 alpha 与呼吸节奏不改 */}
       <Rect x={0} y={height * 0.62} width={width} height={height * 0.38} opacity={breath}>
-        <LinearGradient start={vec(0, height * 0.62)} end={vec(0, height)} colors={['rgba(124,92,255,0.00)', 'rgba(124,92,255,0.22)']} />
+        <LinearGradient
+          start={vec(0, height * 0.62)}
+          end={vec(0, height)}
+          colors={[
+            toRgba(blobs.secondary, 0, FALLBACK_BLOBS.secondary),
+            toRgba(blobs.secondary, 0.22, FALLBACK_BLOBS.secondary),
+          ]}
+        />
       </Rect>
     </Canvas>
   )
@@ -125,6 +238,7 @@ const IdleLine = memo(({ text }: { text: string }) => {
 
 export default memo(({ componentId }: { componentId: string }) => {
   const winSize = useWindowSize()
+  const blobs = useBlobPalette()
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
   const progress = useProgress()
@@ -164,7 +278,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
   return (
     <View style={styles.container}>
-      <AuroraBackdrop width={winSize.width} height={winSize.height} />
+      <AuroraBackdrop width={winSize.width} height={winSize.height} blobs={blobs} />
 
       <View style={styles.header}>
         <TouchableOpacity style={styles.headerBtn} onPress={handleBack} activeOpacity={0.6}>
