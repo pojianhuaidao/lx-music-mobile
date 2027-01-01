@@ -697,8 +697,6 @@
   "local_decode_kernel_tip": "Takes effect from the next track",
   "setting_other_startup_slideshow": "Startup slideshow",
   "setting_other_startup_slideshow_tip": "Show a full-screen slideshow once after cold start",
-  "setting_other_builtin_user_api": "Inject built-in music sources",
-  "setting_other_builtin_user_api_tip": "Add the bundled fusion source script on startup (off by default)",
   "local_write_tag": "Write song tag",
   "local_write_tag_tip_ok": "Tag written",
   "local_write_tag_tip_fail": "Failed to write tag",

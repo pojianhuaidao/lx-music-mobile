@@ -697,8 +697,6 @@
   "local_decode_kernel_tip": "切換後從下一首開始生效",
   "setting_other_startup_slideshow": "啟動輪播",
   "setting_other_startup_slideshow_tip": "冷啟動進入主頁後全螢幕展示一次輪播圖，可隨時關閉",
-  "setting_other_builtin_user_api": "注入內建音源",
-  "setting_other_builtin_user_api_tip": "啟動時把內建融合音源腳本加入音源列表（預設關閉）",
   "local_write_tag": "寫入歌曲標籤",
   "local_write_tag_tip_ok": "標籤已寫入",
   "local_write_tag_tip_fail": "標籤寫入失敗",

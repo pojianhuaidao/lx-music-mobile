@@ -41,10 +41,6 @@ declare global {
        */
       'common.startupSlideshow': boolean
 
-      /**
-       * 是否在启动时注入 assets/lx-builtin-user-api 下的内置音源脚本
-       */
-      'common.enableBuiltinUserApi': boolean
 
       /**
        * 是否在键盘弹出时隐藏播放栏

@@ -228,10 +228,6 @@ const restoreV3Data = async(data: any) => {
         log.error(err)
       }
     }
-    // 重置内置源 seed 记录：若不重置，重启时 seedBuiltin 会因 seed 残留而跳过内置源注入，
-    // 导致内置源（野花/野草等）在清空后永久丢失。重置后重启会按需重新注入内置源；
-    // 若备份中已含同脚本内置源，seedBuiltin 注入前会按 hash 去重跳过，不会重复注入或顶掉备份源。
-    await saveData(storageDataPrefix.builtinUserApiSeed, [])
   }
   if (data.setting) await restoreSetting(data.setting)
 }
