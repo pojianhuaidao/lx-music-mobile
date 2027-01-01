@@ -47,10 +47,12 @@ const BAR_SCALE_MAX_PORTRAIT = 2.2
 const BAR_SCALE_MIN = 1
 /** 条高最多占窗高比例，避免条高把内容区吃光 */
 const BAR_MAX_HEIGHT_RATIO = 0.34
-/** 歌名区最小可读宽度，参与窗宽预算 */
-const BAR_MIN_TEXT_W = 72
-/** 基准倍率 1 时，除封面外的一排控件 + 内衬总宽（side*2 + play + gap*2 + list + 文字左距） */
-const BAR_BASE_ROW_W = BAR_SIDE_BTN * 2 + BAR_MAIN_BTN + BAR_GAP * 2 + BAR_SIDE_BTN + BAR_GAP
+/** 歌名区最小可读宽度（窄窗底线，约 3 个中文字），参与窗宽预算 */
+const BAR_MIN_TEXT_W = 56
+/** 基准倍率 1 时，居中控制组的半宽（side + play/2 + gap）：左侧信息区必须给它让位 */
+const BAR_CTRL_HALF_BASE = BAR_SIDE_BTN + BAR_MAIN_BTN / 2 + BAR_GAP
+/** 基准倍率 1 时，半屏内「封面 + 两个间距 + 控制组半宽」的占位 */
+const BAR_ROW_BASE_W = BAR_COVER + BAR_GAP * 2 + BAR_CTRL_HALF_BASE
 
 /**
  * 迷你播放条底色透明度
@@ -96,8 +98,8 @@ const getBarMetrics = () => {
   const isPortrait = winH > winW
   const targetScale = isPortrait ? BAR_SCALE_MAX_PORTRAIT : BAR_SCALE_TARGET
 
-  // 窗宽预算：内衬 + 一排控件 + 最小歌名宽 必须放得下
-  const widthCap = (winW - BAR_PAD_H * 2 - BAR_MIN_TEXT_W) / BAR_BASE_ROW_W
+  // 窗宽预算：控制组水平居中，左侧只剩半屏放「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组半宽」
+  const widthCap = (winW / 2 - BAR_PAD_H - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W
   // 窗高预算：条高不得吃掉过多内容区
   const heightCap = (winH * BAR_MAX_HEIGHT_RATIO) / BAR_HEIGHT
 
@@ -108,6 +110,7 @@ const getBarMetrics = () => {
 
   return {
     barH,
+    winW,
     cover: scaled(BAR_COVER),
     side: scaled(BAR_SIDE_BTN),
     play: scaled(BAR_MAIN_BTN),
@@ -225,6 +228,13 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
   const gap = metrics.gap
   const padH = BAR_PAD_H
   const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
+  // 控制组绝对居中，左侧信息区最多只能到控制组左沿：多出的宽度留白，绝不压到按钮上
+  const barW = metrics.winW - (isFloat ? 24 : 0)
+  const infoRight = Math.max(
+    barW / 2 - ctrlWidth / 2 - gap,
+    padH + metrics.cover + gap * 2 + BAR_MIN_TEXT_W,
+  )
+  const mainMarginRight = Math.max(barW - padH - infoRight, metrics.cover + gap)
   // 整条底由不透明卡片色改为半透明，透出下层背景，不再压住其它内容；
   // 浮动形态再叠一层极淡的浅色描边，避免半透明后边界糊掉、失去层次。
   const barBg = toRgba(colors.card, BAR_BG_ALPHA)
@@ -248,7 +258,7 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      marginRight: ctrlWidth + metrics.list + gap,
+      marginRight: mainMarginRight,
     },
     cover: {
       width: metrics.cover,
