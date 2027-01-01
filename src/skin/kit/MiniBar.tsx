@@ -28,7 +28,7 @@ const BAR_SIDE_BTN = 34
 const BAR_MAIN_BTN = 38
 const BAR_GAP = 10
 /** 播放条左右内衬：固定 dp，不随字号倍率放大 */
-const BAR_PAD_H = 14
+const BAR_PAD_H = 18
 
 /**
  * 全部取固定 dp，不再走 scaleSizeH/scaleSizeW。

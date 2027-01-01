@@ -47,7 +47,7 @@ type GlowProps = {
  */
 const Glow = memo(function Glow({ color, size, opacity, style }: GlowProps) {
   const layers = [
-    { ratio: 1, weight: 0.16 },
+    { ratio: 1, weight: 0.1 },
     { ratio: 0.84, weight: 0.2 },
     { ratio: 0.68, weight: 0.26 },
     { ratio: 0.52, weight: 0.34 },
@@ -396,6 +396,8 @@ const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => 
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
+      // 居中版式封面容易顶到信息栏，正文整体往下让一点
+      paddingTop: isHorizontal ? 10 : 0,
     },
     coverWrap: {
       alignItems: 'center',
