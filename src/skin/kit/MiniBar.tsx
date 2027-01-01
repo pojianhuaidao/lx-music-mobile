@@ -53,8 +53,16 @@ const BAR_MIN_TEXT_W = 56
 const BAR_CTRL_HALF_BASE = BAR_SIDE_BTN + BAR_MAIN_BTN / 2 + BAR_GAP
 /** 基准倍率 1 时，半屏内「封面 + 两个间距 + 控制组半宽」的占位 */
 const BAR_ROW_BASE_W = BAR_COVER + BAR_GAP * 2 + BAR_CTRL_HALF_BASE
-/** 基准倍率 1 时，窄窗整条内「封面 + 间距 + 控制组 + 间距 + 列表键 + 信息区右间距」的占位（不含内衬与歌名） */
-const BAR_ROW_BASE_W_PORTRAIT = BAR_COVER + BAR_GAP + (BAR_SIDE_BTN * 2 + BAR_MAIN_BTN + BAR_GAP * 2) + BAR_GAP + BAR_SIDE_BTN + BAR_GAP * 2
+/**
+ * 窄窗（竖屏）不再渲染列表键
+ *
+ * 列表键的功能是进入播放页，而封面与歌名区本身已经绑定了同一个入口，属重复控件。
+ * 竖屏窗口只有 600dp 上下，把这一段宽度整段还给歌名，才能在 2 倍放大下留住可读歌名。
+ */
+/** 基准倍率 1 时，窄窗整条内「封面 + 间距 + 控制组 + 信息区右间距」的占位（不含内衬与歌名） */
+const BAR_ROW_BASE_W_PORTRAIT = BAR_COVER + BAR_GAP + (BAR_SIDE_BTN * 2 + BAR_MAIN_BTN + BAR_GAP * 2) + BAR_GAP * 2
+/** 窄窗歌名区最小可读宽度（约 8 个中文字）：比宽窗更严，否则 2 倍放大后歌名会被压成省略号 */
+const BAR_MIN_TEXT_W_PORTRAIT = 140
 
 /**
  * 迷你播放条底色透明度
@@ -104,9 +112,9 @@ const getBarMetrics = () => {
   const barW = winW - 24
   // 窗宽预算：
   // - 横屏宽窗：控制组居中，左侧只占半屏，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组半宽」
-  // - 竖屏窄窗：控制组靠右紧排，整条可用，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组 + 间距 + 列表键」
+  // - 竖屏窄窗：控制组靠右紧排，整条可用，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组」
   const widthCap = isPortrait
-    ? (barW - BAR_PAD_H * 2 - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W_PORTRAIT
+    ? (barW - BAR_PAD_H * 2 - BAR_MIN_TEXT_W_PORTRAIT) / BAR_ROW_BASE_W_PORTRAIT
     : (barW / 2 - BAR_PAD_H - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W
   // 窗高预算：条高不得吃掉过多内容区
   const heightCap = (winH * BAR_MAX_HEIGHT_RATIO) / BAR_HEIGHT
@@ -200,10 +208,8 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
   const coverBox = { width: metrics.cover, height: metrics.cover }
   const sideBox = { width: metrics.side, height: metrics.side }
   const playBox = { width: metrics.play, height: metrics.play, marginHorizontal: metrics.gap }
-  // 竖屏列表键参与行内静态排布，不能再带 right 偏移（会与行布局叠加导致错位）
-  const listBox = metrics.isPortrait
-    ? { width: metrics.list, height: metrics.list }
-    : { width: metrics.list, height: metrics.list, right: BAR_PAD_H }
+  // 列表键只在宽窗（横屏）渲染，贴右边内衬
+  const listBox = { width: metrics.list, height: metrics.list, right: BAR_PAD_H }
 
   return (
     <View style={[styles.container, barBox]}>
@@ -237,9 +243,13 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
           <Icon name={env.icons.next} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
-      <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={metrics.isPortrait ? [styles.listBtnInline, listBox] : [styles.listBtn, listBox]}>
-        <Icon name={env.icons.list} size={metrics.icon} color={colors.textSecondary} />
-      </TouchableOpacity>
+      {metrics.isPortrait
+        ? null
+        : (
+          <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={[styles.listBtn, listBox]}>
+            <Icon name={env.icons.list} size={metrics.icon} color={colors.textSecondary} />
+          </TouchableOpacity>
+        )}
       <View style={styles.progressTrack}>
         <View style={{ ...styles.progressBar, ...barProgressStyle }} />
       </View>
@@ -334,14 +344,7 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    // 窄窗列表键参与行内静态排布，不能再带 absolute/right
-    listBtnInline: {
-      marginLeft: gap,
-      width: metrics.list,
-      height: metrics.list,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
+    // 窄窗列表键已取消（入口与歌名区重复），样式一并移除
     progressTrack: {
       position: 'absolute',
       left: 0,
