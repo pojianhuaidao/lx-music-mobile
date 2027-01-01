@@ -36,6 +36,14 @@ export interface LyricColorOverride {
   inactive: string
   /** 非当前行译文色 */
   inactiveSub?: string
+  /**
+   * 非当前行整体不透明度，缺省 0.6
+   *
+   * text 的 opacity 会与颜色自身的 alpha 相乘：0.6 的纯白在深底上只有约 0.6 亮度，
+   * 译文再叠一层自带 alpha 后只剩 0.4 上下，实测压在 #05070D 上读不出来。
+   * 皮肤可按需上调（约 0.7），不传时保持原版 0.6，default 皮肤渲染结果不变。
+   */
+  inactiveOpacity?: number
 }
 
 // const useLock = () => {
@@ -103,7 +111,7 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout, onPress, lineColors
       ] as const : [
         lineColors.inactive,
         lineColors.inactiveSub ?? lineColors.inactive,
-        0.6,
+        lineColors.inactiveOpacity ?? 0.6,
       ] as const
     }
     return active ? [

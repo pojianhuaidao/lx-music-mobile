@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { StyleSheet, TouchableOpacity, View } from 'react-native'
+import { StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native'
 import { Canvas, Circle, Rect, Group, LinearGradient, RadialGradient, vec } from '@shopify/react-native-skia'
-import { useFrameCallback, useSharedValue } from 'react-native-reanimated'
+import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -44,6 +44,14 @@ const AuroraBackdrop = memo(({ width, height }: { width: number, height: number 
   const y3 = useSharedValue(height * 0.78)
   const breath = useSharedValue(0.4)
 
+  // 渐变中心必须与圆心同心：三个光斑的圆心由动画驱动，若 RadialGradient 的 c 写死成 vec(0,0)，
+  // 圆内远离原点的部分会被 clamp 到末位颜色，圆半径处 alpha 没有归零，屏幕上就露出圆弧硬边。
+  // 这里用派生值把 (cx, cy) 包成普通 { x, y } 对象交给 c，圆心动到哪渐变中心就跟到哪；
+  // 必须是纯对象而不是 vec() 的 Skia 句柄，否则跨 JS/UI 线程传递不可序列化。
+  const c1 = useDerivedValue(() => ({ x: x1.value, y: y1.value }))
+  const c2 = useDerivedValue(() => ({ x: x2.value, y: y2.value }))
+  const c3 = useDerivedValue(() => ({ x: x3.value, y: y3.value }))
+
   useFrameCallback((frame) => {
     'worklet'
     const dt = (frame.timeSincePreviousFrame ?? 16) / 1000
@@ -65,13 +73,13 @@ const AuroraBackdrop = memo(({ width, height }: { width: number, height: number 
       </Rect>
       <Group blendMode="screen">
         <Circle cx={x1} cy={y1} r={width * 0.46}>
-          <RadialGradient c={vec(0, 0)} r={width * 0.46} colors={['rgba(91,141,239,0.55)', 'rgba(91,141,239,0)']} />
+          <RadialGradient c={c1} r={width * 0.46} colors={['rgba(91,141,239,0.55)', 'rgba(91,141,239,0)']} />
         </Circle>
         <Circle cx={x2} cy={y2} r={width * 0.40}>
-          <RadialGradient c={vec(0, 0)} r={width * 0.40} colors={['rgba(124,92,255,0.50)', 'rgba(124,92,255,0)']} />
+          <RadialGradient c={c2} r={width * 0.40} colors={['rgba(124,92,255,0.50)', 'rgba(124,92,255,0)']} />
         </Circle>
         <Circle cx={x3} cy={y3} r={width * 0.34}>
-          <RadialGradient c={vec(0, 0)} r={width * 0.34} colors={['rgba(56,213,196,0.34)', 'rgba(56,213,196,0)']} />
+          <RadialGradient c={c3} r={width * 0.34} colors={['rgba(56,213,196,0.34)', 'rgba(56,213,196,0)']} />
         </Circle>
       </Group>
       <Rect x={0} y={height * 0.62} width={width} height={height * 0.38} opacity={breath}>
@@ -84,19 +92,26 @@ const AuroraBackdrop = memo(({ width, height }: { width: number, height: number 
 /** 卡拉 OK 式歌词行：底层暗字撑开宽度，上层亮字按进度裁剪 */
 const KaraokeLine = memo(({ text, ratio, subText }: { text: string, ratio: number, subText?: string }) => {
   const [lineWidth, setLineWidth] = useState(0)
+  const fillRatio = clamp01(ratio)
+  const handleInnerLayout = (e: LayoutChangeEvent) => {
+    const { width } = e.nativeEvent.layout
+    // 只关心宽度变化，容差避免同一帧内反复 setState 触发多余重渲染
+    setLineWidth(prev => (Math.abs(prev - width) < 0.5 ? prev : width))
+  }
   return (
     <View style={styles.karaokeWrap}>
-      <View
-        style={styles.karaokeInner}
-        onLayout={(e) => { setLineWidth(e.nativeEvent.layout.width) }}
-      >
+      <View style={styles.karaokeInner} onLayout={handleInnerLayout}>
         <Text style={styles.karaokeIdle} numberOfLines={1}>{text}</Text>
         <Text style={styles.karaokeIdleSub} numberOfLines={1}>{subText || ' '}</Text>
-      </View>
-      <View style={[styles.karaokeMask, { width: lineWidth * clamp01(ratio) }]}>
-        <View style={{ width: lineWidth }}>
-          <Text style={styles.karaokeActive} numberOfLines={1}>{text}</Text>
-          <Text style={styles.karaokeActiveSub} numberOfLines={1}>{subText || ' '}</Text>
+        {/* 遮罩挂在文本块内部：文本块宽度本身就是 lineWidth，left: 0 等价于
+            「wrap 宽度与 lineWidth 差值的一半」，左缘恒定不动，只有右缘随进度增长；
+            内层仍固定 width: lineWidth，亮字与暗字同宽同对齐，才能像素级重合。
+            绝不能再让父级 alignItems 居中定位绝对子元素，否则宽度一变就整体漂移成双影。 */}
+        <View pointerEvents="none" style={[styles.karaokeMask, { width: lineWidth * fillRatio }]}>
+          <View style={{ width: lineWidth }}>
+            <Text style={styles.karaokeActive} numberOfLines={1}>{text}</Text>
+            <Text style={styles.karaokeActiveSub} numberOfLines={1}>{subText || ' '}</Text>
+          </View>
         </View>
       </View>
     </View>
@@ -217,7 +232,9 @@ const styles = StyleSheet.create({
   },
   headerInfo: {
     flex: 1,
-    marginLeft: 4,
+    // 返回按钮是 40dp 的触摸区，图标几乎贴着它的右缘；间距取 14dp 后，
+    // 图标右缘到歌名首字之间留出约 10~14dp 空隙，标题不会被图标压住
+    marginLeft: 14,
   },
   songName: {
     color: '#FFFFFF',
@@ -247,16 +264,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   karaokeMask: {
-    // 不要再设 left/right：两者与动态 width 同时存在时 mask 从容器左缘起算，
-    // 亮字整体比暗字左移一个大字身位，屏幕上表现为「两行重复大字」，这里交给父级 alignItems 居中。
+    // 左缘贴住文本块左缘、宽度按进度增长；位置绝不能再交给父级 alignItems 居中，
+    // 否则遮罩宽度每帧变化时左缘跟着漂移，亮字与暗字永远对不上，屏上就是两层叠字。
     position: 'absolute',
+    left: 0,
     top: 0,
     bottom: 0,
     overflow: 'hidden',
-    alignItems: 'flex-start',
   },
   karaokeIdle: {
-    color: 'rgba(255,255,255,0.34)',
+    // 0.34 在 #05070D 深底上只有 ~3:1 的对比度，暗字几乎读不出来；
+    // 提到 0.5 后对比度约 5:1，而亮字（#8FB6FF 满不透明）比它明显更亮、且偏蓝，
+    // 逐字填充的进度仍然一眼可辨，不会因为提亮暗字而丢掉卡拉 OK 的层次
+    color: 'rgba(255,255,255,0.5)',
     fontSize: setSpText(24),
     fontWeight: '600',
     textAlign: 'center',
@@ -268,7 +288,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   karaokeIdleSub: {
-    color: 'rgba(255,255,255,0.22)',
+    // 副歌词字号只有 13dp，0.22 基本等于看不见；提到 0.42 后仍低于主歌词一档
+    color: 'rgba(255,255,255,0.42)',
     fontSize: setSpText(13),
     marginTop: 4,
     textAlign: 'center',
@@ -280,7 +301,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   idleLine: {
-    color: 'rgba(255,255,255,0.28)',
+    // 非当前行：0.28 压在 #05070D 上只有 ~2.6:1，读起来像残影；0.5 与当前行暗字同档，
+    // 比满不透明的亮字明显弱，但上下文的歌词能正常看清
+    color: 'rgba(255,255,255,0.5)',
     fontSize: setSpText(16),
     marginVertical: 6,
     textAlign: 'center',

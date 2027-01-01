@@ -31,6 +31,8 @@ const HEADER_HEIGHT = 54
 const HEADER_BTN = 34
 /** 封面与歌词之间的最小间距 */
 const COVER_GAP = 24
+/** 歌词区与底部 footer 之间的安全间距：任何版式下歌词末行都不被进度条/控件压线 */
+const LYRIC_SAFE_GAP = 12
 
 type GlowProps = {
   color: string
@@ -167,8 +169,13 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
       ? ensureLuma(lighten(colors.brandAlt, isHorizontal ? 0.8 : 0.68), isHorizontal ? 0.9 : 0.82)
       : ensureLuma(lighten(colors.brandAlt, isHorizontal ? 0.45 : 0.25), isHorizontal ? 0.68 : 0.6),
     inactive: colors.onPlay,
-    inactiveSub: colors.onPlaySub,
-  }), [colors.brand, colors.brandAlt, colors.onPlay, colors.onPlaySub, isHorizontal, centered])
+    // 非当前行：原版 0.6 的不透明度叠在深色舞台上偏暗，译文色自带 0.7 alpha 再乘 0.6
+    // 只剩 0.42，实测几乎读不出来。这里把整体不透明度提到 0.66、译文色改用近实白，
+    // 主/副行的有效不透明度变成约 0.66 / 0.51，在 #05070D 级别的深底上清晰可读，
+    // 但仍明显低于当前行那条满不透明的高亮主色。
+    inactiveSub: 'rgba(255,255,255,0.78)',
+    inactiveOpacity: 0.66,
+  }), [colors.brand, colors.brandAlt, colors.onPlay, isHorizontal, centered])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
@@ -456,10 +463,14 @@ const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => 
       alignSelf: 'stretch',
       paddingHorizontal: isHorizontal ? 16 : 0,
       paddingLeft: centered || !isHorizontal ? (isHorizontal ? 0 : 0) : 18,
-      // centered 版式下方紧跟进度条，留一点间距避免歌词压线
-      paddingBottom: centered && isHorizontal ? 14 : 0,
+      // 歌词列表在正文区底缘被裁切，间距为 0 时裁切线正好落在进度条上，
+      // 末行就成了「被横线切断 + 下方露出半行」。这里所有版式统一留出安全间距
+      //（centered 横屏原有 14dp 的量级，改由 LYRIC_SAFE_GAP 统一给足）。
+      paddingBottom: LYRIC_SAFE_GAP,
     },
     footer: {
+      // 间距全部由 lyricWrap 的 paddingBottom 提供：footer 高度一旦变化，
+      // 正文区实测高度就跟着变，封面尺寸（由正文区高度推导）也会被连带改动。
       paddingTop: 6,
       paddingBottom: 2,
     },
