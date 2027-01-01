@@ -91,6 +91,27 @@ const lighten = (hex: string, amount: number) => {
   return `#${ch.map(c => c.toString(16).padStart(2, '0')).join('')}`
 }
 
+/**
+ * 按相对亮度兜底
+ *
+ * 品牌色本身偏暗的主题（苔原的苔绿、绯夜的冷红）提亮后仍然压不住深色底，
+ * 卡拉OK未播放段还会再压一半亮度，实测最亮像素只有 60~90，等于读不出来。
+ * 这里给歌词色加一道亮度下限，不够就继续向白色混合，保证任何主题都可读。
+ */
+const ensureLuma = (hex: string, minLuma: number) => {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex)
+  if (!m) return hex
+  const n = parseInt(m[1], 16)
+  const src = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  const luma = (rgb: number[]) => (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
+  if (luma(src) >= minLuma) return hex
+  let cur = src
+  for (let k = 0.05; k <= 1 && luma(cur) < minLuma; k += 0.05) {
+    cur = src.map(c => Math.round(c + (255 - c) * k))
+  }
+  return `#${cur.map(c => c.toString(16).padStart(2, '0')).join('')}`
+}
+
 interface DetailProps {
   seed: ThemeSeed
   componentId: string
@@ -135,9 +156,10 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
   )
 
   const lyricColors = useMemo<LyricColorOverride>(() => ({
-    // 横屏字号更大、卡拉OK未完成段更明显，提亮幅度比竖屏再加一档
-    active: lighten(colors.brand, isHorizontal ? 0.4 : 0.25),
-    activeSub: lighten(colors.brandAlt, isHorizontal ? 0.35 : 0.2),
+    // 横屏字号更大、卡拉OK未完成段更明显，提亮幅度比竖屏再加一档；
+    // 再过一道亮度下限，避免苔原/绯夜这类深品牌色的歌词压在深底上读不出来
+    active: ensureLuma(lighten(colors.brand, isHorizontal ? 0.5 : 0.3), isHorizontal ? 0.76 : 0.68),
+    activeSub: ensureLuma(lighten(colors.brandAlt, isHorizontal ? 0.45 : 0.25), isHorizontal ? 0.68 : 0.6),
     inactive: colors.onPlay,
     inactiveSub: colors.onPlaySub,
   }), [colors.brand, colors.brandAlt, colors.onPlay, colors.onPlaySub, isHorizontal])
