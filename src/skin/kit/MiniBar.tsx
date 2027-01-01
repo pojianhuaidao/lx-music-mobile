@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { Dimensions, PixelRatio, TouchableOpacity, View } from 'react-native'
+import { Dimensions, TouchableOpacity, View } from 'react-native'
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -16,43 +16,44 @@ interface MiniBarProps {
   onOpenPlayDetail: () => void
 }
 
-/** 播放条高度占屏高上限比例：车机横屏视口高度常不足 360dp，固定 58 会挤占两成屏高 */
-const BAR_HEIGHT_RATIO = 0.13
-const MIN_BAR_HEIGHT = 52
-const MIN_BAR_HEIGHT_FLOOR = 40
-
-const getMinBarHeight = (screenHeight: number) => (
-  Math.round(Math.max(MIN_BAR_HEIGHT_FLOOR, Math.min(MIN_BAR_HEIGHT, screenHeight * BAR_HEIGHT_RATIO)))
-)
-
-const getBarMetrics = (winHeight: number, scale: number) => {
-  const baseH = scaleSizeH(58) * scale
-  const dims = Dimensions.get('window')
-  const pixelRatio = PixelRatio.get() || 1
-  const screenHeight = winHeight > 0
-    ? (winHeight > dims.height * 1.2 ? winHeight / pixelRatio : winHeight)
-    : dims.height
-  const targetH = Math.round(screenHeight * BAR_HEIGHT_RATIO)
-  const barH = Math.max(getMinBarHeight(screenHeight), Math.min(baseH, targetH))
-  return { barH, ratio: Math.min(1, barH / Math.max(1, baseH)) }
+/**
+ * 尺寸口径直接对齐洛雪原版 PlayerBar：原版条高 = 封面 scaleSizeH(46) + 上下 paddingVertical 5。
+ *
+ * 旧实现先取 scaleSizeH(58)（内部已乘 layoutScale），再乘主题 density，再与屏高 13% 比例取较大值，
+ * 车机横屏 2400x896 上实测被放大到 300dp 上下，等于把中部内容区整条吃掉。
+ * 这里只做一次换算，并以原版为上限，保证任何主题下的播放条高度都一样且不比原版高。
+ */
+const getBarMetrics = () => {
+  const cover = Math.round(scaleSizeH(40))
+  return {
+    barH: cover + 12,
+    cover,
+    side: Math.round(scaleSizeH(26)),
+    play: Math.round(scaleSizeH(30)),
+    icon: Math.max(14, Math.round(scaleSizeH(15))),
+    playIcon: Math.max(16, Math.round(scaleSizeH(18))),
+    list: Math.round(scaleSizeH(26)),
+  }
 }
 
 /**
  * 主题迷你播放条
  *
- * 两种形态：
- * - float：悬浮圆角卡片，两侧留白，底部进度收进圆角内，轻量漂浮在内容之上；
- * - bottom：贴底通栏，顶部分隔线，进度条压在最上沿，视觉上像一条「播放底座」。
- * 高度统一按屏高 13% 夹取，矮视口不会把内容区挤没；控制能力全部复用 core/player。
+ * 两种形态共用一套骨架：
+ * - float：悬浮圆角卡片，两侧留白；
+ * - bottom：贴底通栏，顶部分隔线。
+ * 控制组始终水平居中于整条播放条，播放键为纯图标（无圆底、无边框、无阴影），
+ * 左侧信息区按控制组宽度预留空间，右侧列表键贴边，三者互不挤压。
+ * 一切播放能力复用 core/player。
  */
 export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
-  const { colors, density } = env
+  const { colors } = env
   const isFloat = env.layout.bar === 'float'
-  const [winHeight, setWinHeight] = useState(() => Dimensions.get('window').height)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     const handleChange = () => {
-      setWinHeight(Dimensions.get('window').height)
+      setTick(t => t + 1)
     }
     const subscription = Dimensions.addEventListener('change', handleChange)
     return () => {
@@ -60,18 +61,8 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
     }
   }, [])
 
-  const metrics = useMemo(
-    () => getBarMetrics(winHeight, density),
-    [winHeight, density],
-  )
+  const metrics = useMemo(() => getBarMetrics(), [tick])
   const styles = useMemo(() => createStyles(env, metrics), [env, metrics])
-
-  const fontSize = useMemo(() => ({
-    name: Math.max(10, Math.round(13 * metrics.ratio)),
-    singer: Math.max(9, Math.round(11 * metrics.ratio)),
-    icon: Math.max(13, Math.round(16 * metrics.ratio)),
-    playIcon: Math.max(14, Math.round(18 * metrics.ratio)),
-  }), [metrics])
 
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
@@ -95,32 +86,32 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
           style={styles.cover}
         />
         <View style={styles.info}>
-          <Text size={fontSize.name} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
+          <Text size={13} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
             {musicInfo.name || '暂无播放'}
           </Text>
-          <Text size={fontSize.singer} color={colors.textSecondary} numberOfLines={1} style={styles.singer}>
+          <Text size={11} color={colors.textSecondary} numberOfLines={1} style={styles.singer}>
             {musicInfo.singer || title}
           </Text>
         </View>
       </TouchableOpacity>
-      <View style={styles.controls}>
-        <TouchableOpacity activeOpacity={0.7} onPress={() => { void playPrev() }} style={styles.sideBtn}>
-          <Icon name={env.icons.prev} size={fontSize.icon} color={colors.textPrimary} />
+      <View style={styles.controls} pointerEvents="box-none">
+        <TouchableOpacity activeOpacity={0.6} onPress={() => { void playPrev() }} style={styles.sideBtn}>
+          <Icon name={env.icons.prev} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.85} onPress={() => { void togglePlay() }} style={styles.playBtn}>
+        <TouchableOpacity activeOpacity={0.7} onPress={() => { void togglePlay() }} style={styles.playBtn}>
           <Icon
             name={isPlay ? env.icons.pause : env.icons.play}
-            size={fontSize.playIcon}
-            color={isFloat ? colors.brandAlt : '#FFFFFF'}
+            size={metrics.playIcon}
+            color={colors.brand}
           />
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.7} onPress={() => { void playNext() }} style={styles.sideBtn}>
-          <Icon name={env.icons.next} size={fontSize.icon} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.7} onPress={handleOpenDetail} style={styles.listBtn}>
-          <Icon name={env.icons.list} size={fontSize.icon} color={colors.textSecondary} />
+        <TouchableOpacity activeOpacity={0.6} onPress={() => { void playNext() }} style={styles.sideBtn}>
+          <Icon name={env.icons.next} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
+      <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={styles.listBtn}>
+        <Icon name={env.icons.list} size={metrics.icon} color={colors.textSecondary} />
+      </TouchableOpacity>
       <View style={styles.progressTrack}>
         <View style={{ ...styles.progressBar, ...barProgressStyle }} />
       </View>
@@ -128,24 +119,22 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
   )
 })
 
-const createStyles = (env: KitEnv, metrics: { barH: number, ratio: number }) => {
+const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) => {
   const { colors, radius } = env
-  const { barH, ratio } = metrics
   const isFloat = env.layout.bar === 'float'
-  const sz = (value: number) => Math.max(1, Math.round(value * ratio))
-  const coverSize = Math.max(26, Math.min(sz(scaleSizeH(42)), barH - (isFloat ? 20 : 16)))
-  const sideBtnSize = Math.max(26, sz(scaleSizeW(32)))
-  const playBtnSize = Math.max(28, sz(scaleSizeW(isFloat ? 34 : 36)))
+  const gap = Math.round(scaleSizeW(10))
+  const padH = Math.round(scaleSizeW(12))
+  const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
   return createStyle({
     container: {
       flexDirection: 'row',
       alignItems: 'center',
-      height: barH,
-      paddingHorizontal: sz(scaleSizeW(14)),
-      backgroundColor: isFloat ? colors.soft : colors.card,
+      height: metrics.barH,
+      paddingHorizontal: padH,
+      backgroundColor: colors.card,
       borderRadius: isFloat ? radius : 0,
-      marginHorizontal: isFloat ? scaleSizeW(env.gutter * 0.6) : 0,
-      marginBottom: isFloat ? scaleSizeH(8) : 0,
+      marginHorizontal: isFloat ? Math.round(scaleSizeW(env.gutter * 0.5)) : 0,
+      marginBottom: isFloat ? Math.round(scaleSizeH(6)) : 0,
       borderTopWidth: isFloat ? 0 : 1,
       borderWidth: isFloat ? 1 : 0,
       borderColor: colors.divider,
@@ -155,55 +144,61 @@ const createStyles = (env: KitEnv, metrics: { barH: number, ratio: number }) => 
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
+      marginRight: ctrlWidth + metrics.list + gap,
     },
     cover: {
-      width: coverSize,
-      height: coverSize,
-      borderRadius: isFloat ? Math.min(radius, coverSize / 2) : sz(scaleSizeW(6)),
+      width: metrics.cover,
+      height: metrics.cover,
+      borderRadius: isFloat ? Math.min(radius, metrics.cover / 2) : Math.round(scaleSizeW(5)),
       backgroundColor: colors.divider,
     },
     info: {
       flex: 1,
-      marginLeft: sz(scaleSizeW(10)),
+      marginLeft: gap,
       justifyContent: 'center',
     },
     name: {
       fontWeight: '600',
     },
     singer: {
-      marginTop: sz(scaleSizeH(3)),
+      marginTop: 1,
     },
     controls: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
     },
     sideBtn: {
-      width: sideBtnSize,
-      height: sideBtnSize,
+      width: metrics.side,
+      height: metrics.side,
       alignItems: 'center',
       justifyContent: 'center',
     },
     playBtn: {
-      width: playBtnSize,
-      height: playBtnSize,
-      borderRadius: playBtnSize / 2,
-      backgroundColor: isFloat ? colors.card : colors.brand,
+      width: metrics.play,
+      height: metrics.play,
       alignItems: 'center',
       justifyContent: 'center',
-      marginHorizontal: sz(scaleSizeW(4)),
-      borderWidth: isFloat ? 1 : 0,
-      borderColor: colors.divider,
+      marginHorizontal: gap,
+      backgroundColor: 'transparent',
     },
     listBtn: {
-      width: sideBtnSize,
-      height: sideBtnSize,
+      position: 'absolute',
+      right: padH,
+      width: metrics.list,
+      height: metrics.list,
       alignItems: 'center',
       justifyContent: 'center',
     },
     progressTrack: {
       position: 'absolute',
-      left: isFloat ? radius * 0.6 : 0,
-      right: isFloat ? radius * 0.6 : 0,
+      left: 0,
+      right: 0,
       bottom: 0,
       height: 2,
       backgroundColor: colors.divider,

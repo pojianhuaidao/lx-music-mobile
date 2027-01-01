@@ -197,7 +197,7 @@ const createStyles = (env: KitEnv, compact: boolean, centered: boolean) => creat
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'transparent',
   },
   playBtn: {
     alignItems: 'center',

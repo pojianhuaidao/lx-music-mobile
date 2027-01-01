@@ -42,7 +42,7 @@ export default ({ componentId }: { componentId: string }) => {
           : <Vertical componentId={componentId} />
       }
       <TouchableOpacity
-        style={[styles.immersiveBtn, { top: statusBarHeight + 62 }]}
+        style={[styles.immersiveBtn, { top: statusBarHeight + 102 }]}
         onPress={handleOpenImmersive}
         activeOpacity={0.7}
       >
