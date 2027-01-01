@@ -53,8 +53,8 @@ const BAR_MIN_TEXT_W = 56
 const BAR_CTRL_HALF_BASE = BAR_SIDE_BTN + BAR_MAIN_BTN / 2 + BAR_GAP
 /** 基准倍率 1 时，半屏内「封面 + 两个间距 + 控制组半宽」的占位 */
 const BAR_ROW_BASE_W = BAR_COVER + BAR_GAP * 2 + BAR_CTRL_HALF_BASE
-/** 基准倍率 1 时，窄窗整条内「封面 + 间距 + 控制组 + 间距 + 列表键」的占位（不含内衬与歌名） */
-const BAR_ROW_BASE_W_PORTRAIT = BAR_COVER + BAR_GAP * 2 + BAR_CTRL_HALF_BASE * 2 + BAR_GAP + BAR_SIDE_BTN
+/** 基准倍率 1 时，窄窗整条内「封面 + 间距 + 控制组 + 间距 + 列表键 + 信息区右间距」的占位（不含内衬与歌名） */
+const BAR_ROW_BASE_W_PORTRAIT = BAR_COVER + BAR_GAP + (BAR_SIDE_BTN * 2 + BAR_MAIN_BTN + BAR_GAP * 2) + BAR_GAP + BAR_SIDE_BTN + BAR_GAP * 2
 
 /**
  * 迷你播放条底色透明度
@@ -118,12 +118,12 @@ const getBarMetrics = () => {
 
   const cover = scaled(BAR_COVER)
   const gap = scaled(BAR_GAP)
-  const list = scaled(BAR_SIDE_BTN)
   const ctrlW = scaled(BAR_SIDE_BTN) * 2 + scaled(BAR_MAIN_BTN) + gap * 2
 
-  // 信息区右侧让位：窄窗按「控制组 + 列表键 + 两个间距」整体让出，宽窗按居中控制组左沿让出
+  // 信息区右侧让位：窄窗控制组改为同行静态占位（不再绝对定位叠加），只留一个间距；
+  // 宽窗仍按居中控制组左沿让出
   const mainMarginRight = isPortrait
-    ? ctrlW + list + gap * 2
+    ? gap * 2
     : Math.max(
       barW - BAR_PAD_H - Math.max(barW / 2 - ctrlW / 2 - gap, BAR_PAD_H + cover + gap),
       cover + gap,
@@ -200,7 +200,10 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
   const coverBox = { width: metrics.cover, height: metrics.cover }
   const sideBox = { width: metrics.side, height: metrics.side }
   const playBox = { width: metrics.play, height: metrics.play, marginHorizontal: metrics.gap }
-  const listBox = { width: metrics.list, height: metrics.list, right: BAR_PAD_H }
+  // 竖屏列表键参与行内静态排布，不能再带 right 偏移（会与行布局叠加导致错位）
+  const listBox = metrics.isPortrait
+    ? { width: metrics.list, height: metrics.list }
+    : { width: metrics.list, height: metrics.list, right: BAR_PAD_H }
 
   return (
     <View style={[styles.container, barBox]}>
@@ -219,7 +222,7 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
           </Text>
         </View>
       </TouchableOpacity>
-      <View style={styles.controls} pointerEvents="box-none">
+      <View style={metrics.isPortrait ? styles.controlsInline : styles.controls} pointerEvents="box-none">
         <TouchableOpacity activeOpacity={0.6} onPress={() => { void playPrev() }} style={[styles.sideBtn, sideBox]}>
           <Icon name={env.icons.prev} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
@@ -234,7 +237,7 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
           <Icon name={env.icons.next} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
-      <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={[styles.listBtn, listBox]}>
+      <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={metrics.isPortrait ? [styles.listBtnInline, listBox] : [styles.listBtn, listBox]}>
         <Icon name={env.icons.list} size={metrics.icon} color={colors.textSecondary} />
       </TouchableOpacity>
       <View style={styles.progressTrack}>
@@ -291,6 +294,7 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
     singer: {
       marginTop: 1,
     },
+    // 宽窗（横屏）控制组绝对定位居中，几何与旧版一致
     controls: {
       position: 'absolute',
       left: 0,
@@ -299,10 +303,14 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       bottom: 0,
       flexDirection: 'row',
       alignItems: 'center',
-      // 宽窗控制组居中；窄窗靠右紧排，把左侧空间整段留给歌名，避免歌名被压成省略号
-      justifyContent: metrics.isPortrait ? 'flex-end' : 'center',
+      justifyContent: 'center',
       paddingLeft: padH,
-      paddingRight: metrics.isPortrait ? padH + metrics.list + gap : padH,
+      paddingRight: padH,
+    },
+    // 窄窗（竖屏）控制组改为同行静态排布，参与行宽计算，不再叠加到信息区上
+    controlsInline: {
+      flexDirection: 'row',
+      alignItems: 'center',
     },
     sideBtn: {
       width: metrics.side,
@@ -321,6 +329,14 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
     listBtn: {
       position: 'absolute',
       right: padH,
+      width: metrics.list,
+      height: metrics.list,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    // 窄窗列表键参与行内静态排布，不能再带 absolute/right
+    listBtnInline: {
+      marginLeft: gap,
       width: metrics.list,
       height: metrics.list,
       alignItems: 'center',
