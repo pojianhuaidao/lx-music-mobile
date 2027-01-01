@@ -99,7 +99,9 @@ const getBarMetrics = () => {
   const targetScale = isPortrait ? BAR_SCALE_MAX_PORTRAIT : BAR_SCALE_TARGET
 
   // 窗宽预算：控制组水平居中，左侧只剩半屏放「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组半宽」
-  const widthCap = (winW / 2 - BAR_PAD_H - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W
+  // 悬浮形态左右各留 12，按最窄口径扣除，保证任何形态下歌名都不会顶到控制组
+  const barW = winW - 24
+  const widthCap = (barW / 2 - BAR_PAD_H - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W
   // 窗高预算：条高不得吃掉过多内容区
   const heightCap = (winH * BAR_MAX_HEIGHT_RATIO) / BAR_HEIGHT
 
@@ -229,11 +231,8 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
   const padH = BAR_PAD_H
   const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
   // 控制组绝对居中，左侧信息区最多只能到控制组左沿：多出的宽度留白，绝不压到按钮上
-  const barW = metrics.winW - (isFloat ? 24 : 0)
-  const infoRight = Math.max(
-    barW / 2 - ctrlWidth / 2 - gap,
-    padH + metrics.cover + gap * 2 + BAR_MIN_TEXT_W,
-  )
+  const barW = metrics.winW - 24
+  const infoRight = Math.max(barW / 2 - ctrlWidth / 2 - gap, padH + metrics.cover + gap)
   const mainMarginRight = Math.max(barW - padH - infoRight, metrics.cover + gap)
   // 整条底由不透明卡片色改为半透明，透出下层背景，不再压住其它内容；
   // 浮动形态再叠一层极淡的浅色描边，避免半透明后边界糊掉、失去层次。
