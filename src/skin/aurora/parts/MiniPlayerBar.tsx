@@ -16,43 +16,63 @@ interface MiniPlayerBarProps {
 }
 
 /**
+ * 播放条基准高度（设计稿 dp）
+ * 对齐洛雪原版 PlayerBar：原版是 46 的按钮框 + 上下各约 6 的留白 ≈ 58，这里取同一基准。
+ */
+const BAR_BASE_HEIGHT = 58
+/**
  * 播放条高度占屏高的目标比例
  * 车机横屏窗口高度普遍偏矮（如 2400x896 视口高度仅约 358dp），
- * 播放条若按设计稿 58 基准渲染会占到屏高 20% 以上，严重挤压列表与设置页
+ * 播放条若按设计稿 58 基准满额渲染会占到屏高 20% 以上，严重挤压列表与设置页
  */
 const BAR_HEIGHT_RATIO = 0.13
-/** 高度地板上限：低矮窗口下按屏高比例收缩，最多取该值 */
-const MIN_BAR_HEIGHT = 52
-/** 极矮窗口（如 2400x896@3，视口仅约 298dp）下的绝对下限，仅保证封面/按钮/两行文案不被裁切 */
-const MIN_BAR_HEIGHT_FLOOR = 40
-
 /**
- * 按屏高计算播放条高度地板
- * 屏高越小地板越低（屏高 13%），并夹在 [MIN_BAR_HEIGHT_FLOOR, MIN_BAR_HEIGHT] 之间，
- * 避免固定 52dp 地板在低 dp 窗口下占据过多可视高度、挤压列表内容。
+ * 条高压缩的硬下限（占基准高度的比例）
+ * 旧实现的下限是固定的 52 / 40，低矮窗口下条高会被压到比内部按钮所需高度还矮，
+ * 再叠加 container 的 overflow:hidden，上一首/播放/下一首图标的下沿就被垂直裁掉。
+ * 现在下限跟随基准高度一起缩放（58 × 0.92 ≈ 53），且控件尺寸由 barH 反推并夹在
+ * 「条高 - 上下留白」以内，不再有低于内部控件的可能。
  */
-const getMinBarHeight = (screenHeight: number) => {
-  return Math.round(Math.max(MIN_BAR_HEIGHT_FLOOR, Math.min(MIN_BAR_HEIGHT, screenHeight * BAR_HEIGHT_RATIO)))
-}
+const BAR_MIN_RATIO = 0.92
+/** 条内上下留白（占条高比例，58 × 0.09 ≈ 5） */
+const BAR_PAD_V_RATIO = 0.09
 
 /**
- * 计算播放条高度与内部元素缩放比
+ * 计算播放条高度与内部控件尺寸
  *
- * 高度目标 = 窗口高度 * 13%，上限仍取设计稿基准（大窗口下保持原有视觉），
- * 下限只保内容不溢出。
+ * 关键不变式：所有控件尺寸都由最终 barH 反推，且以 barH - 2×上下留白 为上限，
+ * 即「按钮外框 + 上下留白 ≤ 条高」恒成立，任何窗口比例下按钮都不会溢出条外被裁。
  * 部分车机 ROM 的 windowSize 上报的是像素值而非 dp，这里先与 Dimensions 的 dp 值比对，
  * 明显偏大时按 density 折算，保证 13% 是真实屏高占比。
  */
 const getBarMetrics = (winHeight: number) => {
-  const baseH = scaleSizeH(58)
+  const baseH = scaleSizeH(BAR_BASE_HEIGHT)
   const dims = Dimensions.get('window')
   const pixelRatio = PixelRatio.get() || 1
   const screenHeight = winHeight > 0
     ? (winHeight > dims.height * 1.2 ? winHeight / pixelRatio : winHeight)
     : dims.height
   const targetH = Math.round(screenHeight * BAR_HEIGHT_RATIO)
-  const barH = Math.max(getMinBarHeight(screenHeight), Math.min(baseH, targetH))
-  return { barH, ratio: Math.min(1, barH / Math.max(1, baseH)) }
+  const barH = Math.max(Math.round(baseH * BAR_MIN_RATIO), Math.min(baseH, targetH))
+  // barH 与 baseH 处于同一坐标系（createStyle 会对二者做同倍率处理），
+  // 所以下面这组派生尺寸的比例关系在最终渲染后依然成立
+  const padV = Math.max(4, Math.round(barH * BAR_PAD_V_RATIO))
+  const btnCap = Math.max(24, barH - padV * 2)
+  // 主播放键 0.84 条高、侧键 0.74 条高，再统一压在 btnCap 以内
+  const mainBtn = Math.min(btnCap, Math.max(28, Math.round(barH * 0.84)))
+  const sideBtn = Math.min(btnCap, Math.max(26, Math.round(barH * 0.74)))
+  const cover = Math.max(24, Math.min(Math.round(barH * 0.72), barH - padV * 2))
+  return {
+    barH,
+    ratio: Math.min(1, barH / Math.max(1, baseH)),
+    padV,
+    mainBtn,
+    sideBtn,
+    cover,
+    // 图标按洛雪原版口径取按钮框的 0.5（原版 46 框配 24 图标），随按钮一起放大
+    icon: Math.max(12, Math.round(sideBtn * 0.5)),
+    playIcon: Math.max(14, Math.round(mainBtn * 0.5)),
+  }
 }
 
 /**
@@ -78,10 +98,12 @@ export default memo(({ onOpenPlayDetail }: MiniPlayerBarProps) => {
   const metrics = useMemo(() => getBarMetrics(winHeight), [winHeight])
   const styles = useMemo(() => createStyles(skinPalette, skinOn, metrics), [skinPalette, skinOn, metrics])
   const fontSize = useMemo(() => ({
-    name: Math.max(10, Math.round(13 * metrics.ratio)),
-    singer: Math.max(9, Math.round(11 * metrics.ratio)),
-    icon: Math.max(13, Math.round(16 * metrics.ratio)),
-    playIcon: Math.max(14, Math.round(18 * metrics.ratio)),
+    // 两行文案同样以条高为上限，避免字号倍率很高时文案顶出条外
+    name: Math.min(Math.max(10, Math.round(13 * metrics.ratio)), Math.max(11, Math.round(metrics.barH * 0.26))),
+    singer: Math.min(Math.max(9, Math.round(11 * metrics.ratio)), Math.max(10, Math.round(metrics.barH * 0.22))),
+    // 图标尺寸跟着按钮框走（0.5 比例，对齐原版 46 框 / 24 图标），不再由 ratio 单独推算
+    icon: metrics.icon,
+    playIcon: metrics.playIcon,
   }), [metrics])
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
@@ -138,12 +160,13 @@ export default memo(({ onOpenPlayDetail }: MiniPlayerBarProps) => {
   )
 })
 
-const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor, metrics: { barH: number, ratio: number }) => {
+const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor, metrics: ReturnType<typeof getBarMetrics>) => {
   const { barH, ratio } = metrics
   const sz = (value: number) => Math.max(1, Math.round(value * ratio))
-  const coverSize = Math.max(26, Math.min(sz(scaleSizeH(42)), barH - 16))
-  const sideBtnSize = Math.max(26, sz(scaleSizeW(32)))
-  const playBtnSize = Math.max(28, sz(scaleSizeW(34)))
+  // 三个尺寸全部来自 getBarMetrics：都已按 barH 反推并以 barH - 2×留白 为上限
+  const coverSize = metrics.cover
+  const sideBtnSize = metrics.sideBtn
+  const playBtnSize = metrics.mainBtn
   return createStyle({
     container: {
       flexDirection: 'row',
@@ -152,7 +175,8 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor, metrics
       paddingHorizontal: sz(scaleSizeW(14)),
       // 迷你播放条改为透明悬浮：不再铺整片底色，只保留封面/文字/按钮/细进度条浮在页面背景上
       backgroundColor: 'transparent',
-      overflow: 'hidden',
+      // 条底已经透明，无需再用 overflow:hidden 兜底裁切；
+      // 控件尺寸由 getBarMetrics 保证不超出条高，去掉裁切后即使极端字号也不会切掉图标下沿
     },
     main: {
       flex: 1,

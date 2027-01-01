@@ -29,7 +29,8 @@ import PlayListPopup, { type AuroraPlayListPopupType } from './parts/PlayListPop
 
 const HEADER_HEIGHT = scaleSizeH(RAW_HEADER_HEIGHT)
 // 底部进度条 + 控制行占位高度，用于给封面预留空间，避免小窗下封面把歌词挤出可视区
-const FOOTER_HEIGHT = scaleSizeH(92)
+// 控制行放大（主键 52→56、侧键 34→44）后占位同步抬高，封面相应收一点，歌词区不缩水
+const FOOTER_HEIGHT = scaleSizeH(100)
 
 /**
  * 极光 · 竖屏播放页
@@ -158,7 +159,8 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor) => crea
     flex: 1,
     backgroundColor: skinPalette.playBg,
     paddingHorizontal: scaleSizeW(20),
-    paddingBottom: scaleSizeH(8),
+    // 控制行放大后底部留白同步放开（8 → 12），控件不再贴着小窗底边
+    paddingBottom: scaleSizeH(12),
   },
   header: {
     height: HEADER_HEIGHT,
@@ -203,7 +205,7 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor) => crea
     paddingHorizontal: scaleSizeW(4),
   },
   controlWrap: {
-    marginTop: scaleSizeH(6),
+    marginTop: scaleSizeH(8),
     alignItems: 'center',
   },
 })

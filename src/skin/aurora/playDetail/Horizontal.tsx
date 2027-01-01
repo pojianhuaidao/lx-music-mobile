@@ -154,7 +154,8 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor) => crea
     flex: 1,
     backgroundColor: skinPalette.playBg,
     paddingHorizontal: scaleSizeW(20),
-    paddingBottom: scaleSizeH(10),
+    // 控制行放大后底部留出更多呼吸空间：原来 10 会贴着底边，控件下沿显得被压住
+    paddingBottom: scaleSizeH(12),
   },
   header: {
     height: HEADER_HEIGHT,
@@ -201,7 +202,8 @@ const createStyles = (skinPalette: AuroraPalette, skinOn: AuroraOnColor) => crea
     paddingHorizontal: scaleSizeW(4),
   },
   controlWrap: {
-    marginTop: scaleSizeH(6),
+    // 进度条与控制行之间也放开一档（6 → 8），避免放大后的播放键与进度条挨在一起
+    marginTop: scaleSizeH(8),
     alignItems: 'center',
   },
 })
