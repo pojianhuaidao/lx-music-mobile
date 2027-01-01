@@ -108,8 +108,8 @@ export default memo(({ env, onOpenPlayList, compact = false }: PlayControlsProps
   const sideBtn = Math.round(SIDE_BTN * scale)
   const mainBtn = Math.round(MAIN_BTN * scale)
   const gap = Math.round(SIDE_GAP * scale)
-  const iconSize = Math.round((compact ? 18 : 21) * 1)
-  const subIconSize = Math.round((compact ? 16 : 18) * 1)
+  const iconSize = compact ? 18 : 23
+  const subIconSize = compact ? 16 : 20
   const mainIconSize = Math.round(mainBtn * 0.44)
   const mainFg = pickReadableOn(colors.brand, colors.playBg)
 

@@ -30,7 +30,7 @@ const HEADER_HEIGHT = 54
 /** 信息栏两侧操作按钮直径 */
 const HEADER_BTN = 34
 /** 封面与歌词之间的最小间距 */
-const COVER_GAP = 18
+const COVER_GAP = 24
 
 interface DetailProps {
   seed: ThemeSeed
@@ -283,16 +283,16 @@ const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => 
       width: 420,
       height: 420,
       borderRadius: 210,
-      opacity: 0.16,
+      opacity: 0.12,
     },
     glowSmall: {
       position: 'absolute',
       right: -90,
-      bottom: -140,
+      bottom: -150,
       width: 320,
       height: 320,
       borderRadius: 160,
-      opacity: 0.12,
+      opacity: 0.09,
     },
     header: {
       height: HEADER_HEIGHT,
