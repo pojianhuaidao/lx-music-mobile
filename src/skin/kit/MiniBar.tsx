@@ -4,7 +4,6 @@ import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useIsPlay, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
@@ -23,18 +22,29 @@ interface MiniBarProps {
  * 车机横屏 2400x896 上实测被放大到 300dp 上下，等于把中部内容区整条吃掉。
  * 这里只做一次换算，并以原版为上限，保证任何主题下的播放条高度都一样且不比原版高。
  */
-const getBarMetrics = () => {
-  const cover = Math.round(scaleSizeH(40))
-  return {
-    barH: cover + 12,
-    cover,
-    side: Math.round(scaleSizeH(26)),
-    play: Math.round(scaleSizeH(30)),
-    icon: Math.max(14, Math.round(scaleSizeH(15))),
-    playIcon: Math.max(16, Math.round(scaleSizeH(18))),
-    list: Math.round(scaleSizeH(26)),
-  }
-}
+const BAR_HEIGHT = 58
+const BAR_COVER = 40
+const BAR_SIDE_BTN = 34
+const BAR_MAIN_BTN = 38
+const BAR_GAP = 10
+
+/**
+ * 全部取固定 dp，不再走 scaleSizeH/scaleSizeW。
+ *
+ * scaleSizeH 的结果会再乘一次 global.lx.fontSize（应用内字号倍率），车机上字号开到 1.2 以上时，
+ * 播放条被放大到 200dp 上下（实测 289px），把中部内容区整块吃掉。
+ * 播放条是容器而不是文本，尺寸应当恒定：这里锚定洛雪原版手机版比例（条高约为原版的 2/3）。
+ */
+const getBarMetrics = () => ({
+  barH: BAR_HEIGHT,
+  cover: BAR_COVER,
+  side: BAR_SIDE_BTN,
+  play: BAR_MAIN_BTN,
+  gap: BAR_GAP,
+  icon: 18,
+  playIcon: 22,
+  list: BAR_SIDE_BTN,
+})
 
 /**
  * 主题迷你播放条
@@ -86,10 +96,10 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
           style={styles.cover}
         />
         <View style={styles.info}>
-          <Text size={13} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
+          <Text size={9} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
             {musicInfo.name || '暂无播放'}
           </Text>
-          <Text size={11} color={colors.textSecondary} numberOfLines={1} style={styles.singer}>
+          <Text size={7} color={colors.textSecondary} numberOfLines={1} style={styles.singer}>
             {musicInfo.singer || title}
           </Text>
         </View>
@@ -122,8 +132,8 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
 const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) => {
   const { colors, radius } = env
   const isFloat = env.layout.bar === 'float'
-  const gap = Math.round(scaleSizeW(10))
-  const padH = Math.round(scaleSizeW(12))
+  const gap = metrics.gap
+  const padH = 14
   const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
   return createStyle({
     container: {
@@ -133,8 +143,8 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       paddingHorizontal: padH,
       backgroundColor: colors.card,
       borderRadius: isFloat ? radius : 0,
-      marginHorizontal: isFloat ? Math.round(scaleSizeW(env.gutter * 0.5)) : 0,
-      marginBottom: isFloat ? Math.round(scaleSizeH(6)) : 0,
+      marginHorizontal: isFloat ? 12 : 0,
+      marginBottom: isFloat ? 5 : 0,
       borderTopWidth: isFloat ? 0 : 1,
       borderWidth: isFloat ? 1 : 0,
       borderColor: colors.divider,
@@ -149,7 +159,7 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
     cover: {
       width: metrics.cover,
       height: metrics.cover,
-      borderRadius: isFloat ? Math.min(radius, metrics.cover / 2) : Math.round(scaleSizeW(5)),
+      borderRadius: isFloat ? Math.min(radius, metrics.cover / 2) : 5,
       backgroundColor: colors.divider,
     },
     info: {
