@@ -157,12 +157,18 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
 
   const lyricColors = useMemo<LyricColorOverride>(() => ({
     // 横屏字号更大、卡拉OK未完成段更明显，提亮幅度比竖屏再加一档；
-    // 再过一道亮度下限，避免苔原/绯夜这类深品牌色的歌词压在深底上读不出来
-    active: ensureLuma(lighten(colors.brand, isHorizontal ? 0.5 : 0.3), isHorizontal ? 0.76 : 0.68),
-    activeSub: ensureLuma(lighten(colors.brandAlt, isHorizontal ? 0.45 : 0.25), isHorizontal ? 0.68 : 0.6),
+    // 再过一道亮度下限，避免苔原/绯夜这类深品牌色的歌词压在深底上读不出来。
+    // centered 版式歌词独占整块舞台、字号更大，卡拉OK未播放段会再压掉一半亮度，
+    // 实测只到 85 左右（背景 16），因此这版式把主/副色再往白里多推一档。
+    active: centered
+      ? ensureLuma(lighten(colors.brand, isHorizontal ? 0.74 : 0.62), isHorizontal ? 0.94 : 0.86)
+      : ensureLuma(lighten(colors.brand, isHorizontal ? 0.5 : 0.3), isHorizontal ? 0.76 : 0.68),
+    activeSub: centered
+      ? ensureLuma(lighten(colors.brandAlt, isHorizontal ? 0.8 : 0.68), isHorizontal ? 0.9 : 0.82)
+      : ensureLuma(lighten(colors.brandAlt, isHorizontal ? 0.45 : 0.25), isHorizontal ? 0.68 : 0.6),
     inactive: colors.onPlay,
     inactiveSub: colors.onPlaySub,
-  }), [colors.brand, colors.brandAlt, colors.onPlay, colors.onPlaySub, isHorizontal])
+  }), [colors.brand, colors.brandAlt, colors.onPlay, colors.onPlaySub, isHorizontal, centered])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
