@@ -65,13 +65,13 @@ const AuroraBackdrop = memo(({ width, height }: { width: number, height: number 
       </Rect>
       <Group blendMode="screen">
         <Circle cx={x1} cy={y1} r={width * 0.46}>
-          <RadialGradient c={vec(width * 0.3, height * 0.25)} r={width * 0.46} colors={['rgba(91,141,239,0.55)', 'rgba(91,141,239,0)']} />
+          <RadialGradient c={vec(0, 0)} r={width * 0.46} colors={['rgba(91,141,239,0.55)', 'rgba(91,141,239,0)']} />
         </Circle>
         <Circle cx={x2} cy={y2} r={width * 0.40}>
-          <RadialGradient c={vec(width * 0.72, height * 0.42)} r={width * 0.40} colors={['rgba(124,92,255,0.50)', 'rgba(124,92,255,0)']} />
+          <RadialGradient c={vec(0, 0)} r={width * 0.40} colors={['rgba(124,92,255,0.50)', 'rgba(124,92,255,0)']} />
         </Circle>
         <Circle cx={x3} cy={y3} r={width * 0.34}>
-          <RadialGradient c={vec(width * 0.5, height * 0.78)} r={width * 0.34} colors={['rgba(56,213,196,0.34)', 'rgba(56,213,196,0)']} />
+          <RadialGradient c={vec(0, 0)} r={width * 0.34} colors={['rgba(56,213,196,0.34)', 'rgba(56,213,196,0)']} />
         </Circle>
       </Group>
       <Rect x={0} y={height * 0.62} width={width} height={height * 0.38} opacity={breath}>
