@@ -53,6 +53,8 @@ const BAR_MIN_TEXT_W = 56
 const BAR_CTRL_HALF_BASE = BAR_SIDE_BTN + BAR_MAIN_BTN / 2 + BAR_GAP
 /** 基准倍率 1 时，半屏内「封面 + 两个间距 + 控制组半宽」的占位 */
 const BAR_ROW_BASE_W = BAR_COVER + BAR_GAP * 2 + BAR_CTRL_HALF_BASE
+/** 基准倍率 1 时，窄窗整条内「封面 + 间距 + 控制组 + 间距 + 列表键」的占位（不含内衬与歌名） */
+const BAR_ROW_BASE_W_PORTRAIT = BAR_COVER + BAR_GAP * 2 + BAR_CTRL_HALF_BASE * 2 + BAR_GAP + BAR_SIDE_BTN
 
 /**
  * 迷你播放条底色透明度
@@ -98,10 +100,14 @@ const getBarMetrics = () => {
   const isPortrait = winH > winW
   const targetScale = isPortrait ? BAR_SCALE_MAX_PORTRAIT : BAR_SCALE_TARGET
 
-  // 窗宽预算：控制组水平居中，左侧只剩半屏放「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组半宽」
   // 悬浮形态左右各留 12，按最窄口径扣除，保证任何形态下歌名都不会顶到控制组
   const barW = winW - 24
-  const widthCap = (barW / 2 - BAR_PAD_H - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W
+  // 窗宽预算：
+  // - 横屏宽窗：控制组居中，左侧只占半屏，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组半宽」
+  // - 竖屏窄窗：控制组靠右紧排，整条可用，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组 + 间距 + 列表键」
+  const widthCap = isPortrait
+    ? (barW - BAR_PAD_H * 2 - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W_PORTRAIT
+    : (barW / 2 - BAR_PAD_H - BAR_MIN_TEXT_W) / BAR_ROW_BASE_W
   // 窗高预算：条高不得吃掉过多内容区
   const heightCap = (winH * BAR_MAX_HEIGHT_RATIO) / BAR_HEIGHT
 
@@ -110,20 +116,23 @@ const getBarMetrics = () => {
   const ratio = barH / BAR_HEIGHT
   const scaled = (base: number) => Math.round(base * ratio)
 
-  // 控制组绝对居中：左侧信息区最多只到控制组左沿，多余宽度留白，绝不压在按钮上
-  const ctrlW = scaled(BAR_SIDE_BTN) * 2 + scaled(BAR_MAIN_BTN) + scaled(BAR_GAP) * 2
-  const infoRight = Math.max(
-    barW / 2 - ctrlW / 2 - scaled(BAR_GAP),
-    BAR_PAD_H + scaled(BAR_COVER) + scaled(BAR_GAP),
-  )
-  const mainMarginRight = Math.max(
-    barW - BAR_PAD_H - infoRight,
-    scaled(BAR_COVER) + scaled(BAR_GAP),
-  )
+  const cover = scaled(BAR_COVER)
+  const gap = scaled(BAR_GAP)
+  const list = scaled(BAR_SIDE_BTN)
+  const ctrlW = scaled(BAR_SIDE_BTN) * 2 + scaled(BAR_MAIN_BTN) + gap * 2
+
+  // 信息区右侧让位：窄窗按「控制组 + 列表键 + 两个间距」整体让出，宽窗按居中控制组左沿让出
+  const mainMarginRight = isPortrait
+    ? ctrlW + list + gap * 2
+    : Math.max(
+      barW - BAR_PAD_H - Math.max(barW / 2 - ctrlW / 2 - gap, BAR_PAD_H + cover + gap),
+      cover + gap,
+    )
 
   return {
     barH,
     winW,
+    isPortrait,
     mainMarginRight,
     cover: scaled(BAR_COVER),
     side: scaled(BAR_SIDE_BTN),
@@ -290,7 +299,10 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       bottom: 0,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
+      // 宽窗控制组居中；窄窗靠右紧排，把左侧空间整段留给歌名，避免歌名被压成省略号
+      justifyContent: metrics.isPortrait ? 'flex-end' : 'center',
+      paddingLeft: padH,
+      paddingRight: metrics.isPortrait ? padH + metrics.list + gap : padH,
     },
     sideBtn: {
       width: metrics.side,
