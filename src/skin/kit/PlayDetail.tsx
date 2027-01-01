@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native'
+import { AppState, TouchableOpacity, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
 
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
@@ -31,6 +31,65 @@ const HEADER_HEIGHT = 54
 const HEADER_BTN = 34
 /** 封面与歌词之间的最小间距 */
 const COVER_GAP = 24
+
+type GlowProps = {
+  color: string
+  size: number
+  opacity: number
+  style?: StyleProp<ViewStyle>
+}
+
+/**
+ * 背景光斑：多层同心圆模拟径向渐隐
+ *
+ * 单层纯色圆在车机深色底上会露出明显硬边，看着像一块脏色块；
+ * 尺寸也不走 createStyle，避免被 scaleSizeW/H 按字号倍率再放大到半屏。
+ */
+const Glow = memo(function Glow({ color, size, opacity, style }: GlowProps) {
+  const layers = [
+    { ratio: 1, weight: 0.16 },
+    { ratio: 0.84, weight: 0.2 },
+    { ratio: 0.68, weight: 0.26 },
+    { ratio: 0.52, weight: 0.34 },
+    { ratio: 0.36, weight: 0.46 },
+  ]
+  return (
+    <View pointerEvents="none" style={[{ position: 'absolute', width: size, height: size }, style]}>
+      {layers.map(({ ratio, weight }) => {
+        const d = Math.round(size * ratio)
+        return (
+          <View
+            key={ratio}
+            style={{
+              position: 'absolute',
+              left: (size - d) / 2,
+              top: (size - d) / 2,
+              width: d,
+              height: d,
+              borderRadius: d / 2,
+              backgroundColor: color,
+              opacity: opacity * weight,
+            }}
+          />
+        )
+      })}
+    </View>
+  )
+})
+
+/**
+ * 把十六进制色向白色提亮
+ *
+ * 歌词行用卡拉OK双色填充，未播放段会把主色压到约一半亮度，
+ * 车机深色底上当前行几乎读不出来，所以先按比例提亮再交给歌词组件。
+ */
+const lighten = (hex: string, amount: number) => {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex)
+  if (!m) return hex
+  const n = parseInt(m[1], 16)
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.round(c + (255 - c) * amount))
+  return `#${ch.map(c => c.toString(16).padStart(2, '0')).join('')}`
+}
 
 interface DetailProps {
   seed: ThemeSeed
@@ -76,11 +135,12 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
   )
 
   const lyricColors = useMemo<LyricColorOverride>(() => ({
-    active: colors.brand,
-    activeSub: colors.brandAlt,
+    // 横屏字号更大、卡拉OK未完成段更明显，提亮幅度比竖屏再加一档
+    active: lighten(colors.brand, isHorizontal ? 0.4 : 0.25),
+    activeSub: lighten(colors.brandAlt, isHorizontal ? 0.35 : 0.2),
     inactive: colors.onPlay,
     inactiveSub: colors.onPlaySub,
-  }), [colors.brand, colors.brandAlt, colors.onPlay, colors.onPlaySub])
+  }), [colors.brand, colors.brandAlt, colors.onPlay, colors.onPlaySub, isHorizontal])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.playDetail, componentId)
@@ -116,6 +176,15 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
     if (id) void pop(id)
   }
 
+  // 光斑尺寸按视口短边限幅：车机横屏屏宽 1700dp 量级，跟着 scale 放大后一个圆能到半屏
+  const glowSize = useMemo(() => {
+    const base = Math.min(winSize.width || 360, winSize.height || 640)
+    return {
+      large: Math.round(Math.max(200, Math.min(base * 0.72, 360))),
+      small: Math.round(Math.max(160, Math.min(base * 0.56, 300))),
+    }
+  }, [winSize.width, winSize.height])
+
   // 封面尺寸完全依据正文区实测尺寸推导：先保证不溢出，再决定大小
   const coverSize = useMemo(() => {
     const baseW = bodySize.width || winSize.width * 0.8
@@ -124,7 +193,7 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
     if (isHorizontal) {
       // 车机横屏画布极宽，旧值只取到 0.28 屏宽，封面缩在中间像个小图标；放大到 0.34 并吃掉更多正文高
       size = centered
-        ? Math.min(baseH * 0.72, baseW * 0.34)
+        ? Math.min(baseH * 0.62, baseW * 0.32)
         : Math.min(baseH * 0.9, baseW * 0.33)
     } else {
       size = centered
@@ -236,8 +305,18 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
       <StatusBar />
       <View style={[styles.container, { paddingTop: statusBarHeight }]}>
         <View pointerEvents="none" style={styles.atmosphere}>
-          <View style={[styles.glowLarge, { backgroundColor: colors.brand }]} />
-          <View style={[styles.glowSmall, { backgroundColor: colors.spot }]} />
+          <Glow
+            color={colors.brand}
+            size={glowSize.large}
+            opacity={0.12}
+            style={{ top: -Math.round(glowSize.large * 0.52), left: -Math.round(glowSize.large * 0.34) }}
+          />
+          <Glow
+            color={colors.spot}
+            size={glowSize.small}
+            opacity={0.1}
+            style={{ bottom: -Math.round(glowSize.small * 0.54), right: -Math.round(glowSize.small * 0.36) }}
+          />
         </View>
         {header}
         <View
@@ -276,24 +355,6 @@ const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => 
       right: 0,
       bottom: 0,
       overflow: 'hidden',
-    },
-    glowLarge: {
-      position: 'absolute',
-      top: -180,
-      left: -120,
-      width: 420,
-      height: 420,
-      borderRadius: 210,
-      opacity: 0.12,
-    },
-    glowSmall: {
-      position: 'absolute',
-      right: -90,
-      bottom: -150,
-      width: 320,
-      height: 320,
-      borderRadius: 160,
-      opacity: 0.09,
     },
     header: {
       height: HEADER_HEIGHT,
@@ -365,6 +426,8 @@ const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => 
       alignSelf: 'stretch',
       paddingHorizontal: isHorizontal ? 16 : 0,
       paddingLeft: centered || !isHorizontal ? (isHorizontal ? 0 : 0) : 18,
+      // centered 版式下方紧跟进度条，留一点间距避免歌词压线
+      paddingBottom: centered && isHorizontal ? 14 : 0,
     },
     footer: {
       paddingTop: 6,

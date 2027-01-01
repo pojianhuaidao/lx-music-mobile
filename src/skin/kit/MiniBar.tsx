@@ -27,6 +27,8 @@ const BAR_COVER = 40
 const BAR_SIDE_BTN = 34
 const BAR_MAIN_BTN = 38
 const BAR_GAP = 10
+/** 播放条左右内衬：固定 dp，不随字号倍率放大 */
+const BAR_PAD_H = 14
 
 /**
  * 全部取固定 dp，不再走 scaleSizeH/scaleSizeW。
@@ -87,13 +89,28 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
     onOpenPlayDetail()
   }, [musicInfo.id, onOpenPlayDetail])
 
+  // 车机字号倍率会把 createStyle 里的 height/width 再放大一遍，播放条实测被撑到 123dp，
+  // 直接把首页内容顶掉一截；这里全部改成内联固定 dp，让条高与图标恢复到设计值
+  const barBox = {
+    height: metrics.barH,
+    paddingHorizontal: BAR_PAD_H,
+    marginHorizontal: isFloat ? 12 : 0,
+    marginBottom: isFloat ? 6 : 0,
+  }
+  const ctrlWidth = metrics.side * 2 + metrics.play + metrics.gap * 2
+  const mainBox = { marginRight: ctrlWidth + metrics.list + metrics.gap }
+  const coverBox = { width: metrics.cover, height: metrics.cover }
+  const sideBox = { width: metrics.side, height: metrics.side }
+  const playBox = { width: metrics.play, height: metrics.play, marginHorizontal: metrics.gap }
+  const listBox = { width: metrics.list, height: metrics.list, right: BAR_PAD_H }
+
   return (
-    <View style={styles.container}>
-      <TouchableOpacity activeOpacity={0.85} onPress={handleOpenDetail} style={styles.main}>
+    <View style={[styles.container, barBox]}>
+      <TouchableOpacity activeOpacity={0.85} onPress={handleOpenDetail} style={[styles.main, mainBox]}>
         <Image
           url={musicInfo.pic}
           nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic}
-          style={styles.cover}
+          style={[styles.cover, coverBox]}
         />
         <View style={styles.info}>
           <Text size={9} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
@@ -105,21 +122,21 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
         </View>
       </TouchableOpacity>
       <View style={styles.controls} pointerEvents="box-none">
-        <TouchableOpacity activeOpacity={0.6} onPress={() => { void playPrev() }} style={styles.sideBtn}>
+        <TouchableOpacity activeOpacity={0.6} onPress={() => { void playPrev() }} style={[styles.sideBtn, sideBox]}>
           <Icon name={env.icons.prev} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.7} onPress={() => { void togglePlay() }} style={styles.playBtn}>
+        <TouchableOpacity activeOpacity={0.7} onPress={() => { void togglePlay() }} style={[styles.playBtn, playBox]}>
           <Icon
             name={isPlay ? env.icons.pause : env.icons.play}
             size={metrics.playIcon}
             color={colors.brand}
           />
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.6} onPress={() => { void playNext() }} style={styles.sideBtn}>
+        <TouchableOpacity activeOpacity={0.6} onPress={() => { void playNext() }} style={[styles.sideBtn, sideBox]}>
           <Icon name={env.icons.next} size={metrics.icon} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
-      <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={styles.listBtn}>
+      <TouchableOpacity activeOpacity={0.6} onPress={handleOpenDetail} style={[styles.listBtn, listBox]}>
         <Icon name={env.icons.list} size={metrics.icon} color={colors.textSecondary} />
       </TouchableOpacity>
       <View style={styles.progressTrack}>
