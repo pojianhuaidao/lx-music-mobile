@@ -44,7 +44,7 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
   const navTabs = useMemo(() => getNavTabMetrics({
     padH: scaleSizeW(variant === 'underline' ? 10 : compact ? 15 : 12),
     gap: scaleSizeW(variant === 'rail' ? 10 : 8),
-    font: compact ? 14 : 13,
+    font: compact ? 13 : 12,
   }), [compact, variant])
 
   const items = useMemo<NavItem[]>(() => ([
@@ -140,14 +140,15 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
     container: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: scaleSizeW(compact ? 16 : env.gutter),
-      height: scaleSizeH(compact ? 52 : env.layout.nav === 'underline' ? 44 : 48),
+      paddingHorizontal: compact ? 16 : 18,
+      // 固定 dp：scaleSizeH 会再乘一次应用字号倍率，车机上被放大到近百 dp，白白吃掉正文高度
+  height: compact ? 54 : 56,
       borderBottomWidth: env.layout.nav === 'underline' ? 1 : 0,
       borderBottomColor: colors.divider,
     },
     brandBlock: {
-      width: scaleSizeW(compact ? 30 : 26),
-      height: scaleSizeW(compact ? 30 : 26),
+      width: compact ? 36 : 32,
+      height: compact ? 36 : 32,
       borderRadius: Math.min(env.radius, 8),
       backgroundColor: colors.brand,
       alignItems: 'center',
@@ -174,7 +175,7 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: 0,
-      paddingVertical: scaleSizeH(compact ? 7 : 6),
+      paddingVertical: 4,
       borderRadius: env.layout.nav === 'underline'
         ? 0
         : env.layout.nav === 'rail' ? Math.min(env.radius, 10) : scaleSizeW(18),
@@ -212,16 +213,16 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
       backgroundColor: colors.brand,
     },
     searchBtn: {
-      width: scaleSizeW(compact ? 34 : 30),
-      height: scaleSizeW(compact ? 34 : 30),
+      width: compact ? 38 : 36,
+      height: compact ? 38 : 36,
       borderRadius: scaleSizeW(17),
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.soft,
     },
     settingBtn: {
-      width: scaleSizeW(compact ? 34 : 30),
-      height: scaleSizeW(compact ? 34 : 30),
+      width: compact ? 38 : 36,
+      height: compact ? 38 : 36,
       borderRadius: scaleSizeW(17),
       alignItems: 'center',
       justifyContent: 'center',

@@ -11,6 +11,7 @@ import useWindowSize from '@/utils/hooks/useWindowSize'
 import { createStyle } from '@/utils/tools'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import NavHeader, { type KitNavId } from './NavHeader'
+import SideNav from './SideNav'
 import MiniBar from './MiniBar'
 import { useKit, type KitEnv } from './env'
 import type { ThemeSeed } from '../themes/seeds'
@@ -60,21 +61,40 @@ const HomeFrame = memo(({ seed, orientation }: HomeFrameProps) => {
     navigations.pushPlayDetailScreen(commonState.componentIds.home!)
   }, [])
 
+  // nav = rail 的主题在横屏改用左侧竖排导航，真正换版式而不是换皮
+  const useSideNav = orientation === 'horizontal' && env.layout.nav === 'rail'
+
   return (
     <>
       <StatusBar />
       <View style={{ ...styles.container, paddingTop: statusBarHeight + scaleSizeH(4) }}>
-        <NavHeader
-          env={env}
-          title={seed.name}
-          activeId={activeId}
-          compact={orientation === 'vertical'}
-          onOpen={handleOpen}
-        />
-        <View style={styles.body}>
-          {orientation === 'horizontal' ? <HorizontalMain /> : <VerticalMain />}
-        </View>
-        <MiniBar env={env} title={seed.name} onOpenPlayDetail={handleOpenPlayDetail} />
+        {useSideNav
+          ? (
+            <View style={styles.railRow}>
+              <SideNav env={env} title={seed.name} activeId={activeId} onOpen={handleOpen} />
+              <View style={styles.railMain}>
+                <View style={styles.body}>
+                  {orientation === 'horizontal' ? <HorizontalMain /> : <VerticalMain />}
+                </View>
+                <MiniBar env={env} title={seed.name} onOpenPlayDetail={handleOpenPlayDetail} />
+              </View>
+            </View>
+            )
+          : (
+            <>
+              <NavHeader
+                env={env}
+                title={seed.name}
+                activeId={activeId}
+                compact={orientation === 'vertical'}
+                onOpen={handleOpen}
+              />
+              <View style={styles.body}>
+                {orientation === 'horizontal' ? <HorizontalMain /> : <VerticalMain />}
+              </View>
+              <MiniBar env={env} title={seed.name} onOpenPlayDetail={handleOpenPlayDetail} />
+            </>
+            )}
       </View>
     </>
   )
@@ -89,6 +109,13 @@ const createStyles = (env: KitEnv) => createStyle({
     flex: 1,
     backgroundColor: env.colors.background,
     overflow: 'hidden',
+  },
+  railRow: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  railMain: {
+    flex: 1,
   },
 })
 

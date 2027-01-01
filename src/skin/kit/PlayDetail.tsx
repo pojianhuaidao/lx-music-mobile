@@ -122,9 +122,10 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
     const baseH = bodySize.height || Math.max(winSize.height - statusBarHeight - HEADER_HEIGHT - 110, 140)
     let size: number
     if (isHorizontal) {
+      // 车机横屏画布极宽，旧值只取到 0.28 屏宽，封面缩在中间像个小图标；放大到 0.34 并吃掉更多正文高
       size = centered
-        ? Math.min(baseH * 0.54, baseW * 0.28)
-        : Math.min(baseH - 12, baseW * 0.31)
+        ? Math.min(baseH * 0.72, baseW * 0.34)
+        : Math.min(baseH * 0.9, baseW * 0.33)
     } else {
       size = centered
         ? Math.min(baseH * 0.46, baseW * 0.6)

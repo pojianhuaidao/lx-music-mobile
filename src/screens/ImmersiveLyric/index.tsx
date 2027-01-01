@@ -247,10 +247,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   karaokeMask: {
+    // 不要再设 left/right：两者与动态 width 同时存在时 mask 从容器左缘起算，
+    // 亮字整体比暗字左移一个大字身位，屏幕上表现为「两行重复大字」，这里交给父级 alignItems 居中。
     position: 'absolute',
     top: 0,
-    left: 0,
-    right: 0,
     bottom: 0,
     overflow: 'hidden',
     alignItems: 'flex-start',
