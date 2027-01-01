@@ -4,7 +4,7 @@ import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
+import { scaleSizeH, scaleSizeW, getLayoutScale } from '@/utils/pixelRatio'
 import { useIsPlay, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
@@ -18,53 +18,82 @@ interface MiniPlayerBarProps {
 /**
  * 播放条基准高度（设计稿 dp）
  * 对齐洛雪原版 PlayerBar：原版是 46 的按钮框 + 上下各约 6 的留白 ≈ 58，这里取同一基准。
+ * 条高下限就是它，任何窗口都不低于原版高度。
  */
 const BAR_BASE_HEIGHT = 58
 /**
  * 播放条高度占屏高的目标比例
- * 车机横屏窗口高度普遍偏矮（如 2400x896 视口高度仅约 358dp），
- * 播放条若按设计稿 58 基准满额渲染会占到屏高 20% 以上，严重挤压列表与设置页
+ * 从 0.13 提到 0.26：条高翻倍后，按比例派生的主播放键/侧键/图标/封面随之翻到约两倍，
+ * 车机上不再显得控件偏小。
  */
-const BAR_HEIGHT_RATIO = 0.13
-/**
- * 条高压缩的硬下限（占基准高度的比例）
- * 旧实现的下限是固定的 52 / 40，低矮窗口下条高会被压到比内部按钮所需高度还矮，
- * 再叠加 container 的 overflow:hidden，上一首/播放/下一首图标的下沿就被垂直裁掉。
- * 现在下限跟随基准高度一起缩放（58 × 0.92 ≈ 53），且控件尺寸由 barH 反推并夹在
- * 「条高 - 上下留白」以内，不再有低于内部控件的可能。
- */
-const BAR_MIN_RATIO = 0.92
+const BAR_HEIGHT_RATIO = 0.26
+/** 条高压缩的硬下限：不再压缩，恒等于原版基准高度（BAR_MIN_SCALE = 1） */
+const BAR_MIN_SCALE = 1
+/** 条高上限：基准高度的 2 倍 */
+const BAR_MAX_SCALE = 2
+/** 竖屏（窗口宽 < 高）允许到 2.2 倍，给手机竖向留更多控制区高度 */
+const BAR_MAX_SCALE_PORTRAIT = 2.2
 /** 条内上下留白（占条高比例，58 × 0.09 ≈ 5） */
 const BAR_PAD_V_RATIO = 0.09
+/** 条左右内边距（设计稿 dp，与 scaleSizeW(14) 同口径） */
+const BAR_PAD_H = 14
+/** 文案区最少保留宽度（设计稿 dp）：窄屏竖屏时按钮让位给它，不让歌名被挤成 0 宽 */
+const BAR_MIN_TEXT_W = 72
+/**
+ * 条高系数：一行里「封面 0.72 + 三个侧键 0.74×3 + 主键 0.84」全部按条高派生，
+ * 合计 3.78 倍条高。用它把「整行是否放得进窗宽」反解成条高上限。
+ */
+const BAR_WIDTH_COEF = 0.72 + 0.74 * 3 + 0.84
+/** 主播放键左右各 4、文案区左距 10（设计稿 dp），横向预算里先扣掉 */
+const BAR_BTN_GAP = 4
+const BAR_INFO_GAP = 10
 
 /**
  * 计算播放条高度与内部控件尺寸
  *
+ * 条高 = clamp(窗口高 × 26%, 基准高度, 基准高度 × 缩放上限)，再被窗宽能容纳的最大条高压一次；
+ * 缩放上限横屏 2 倍、竖屏 2.2 倍。
  * 关键不变式：所有控件尺寸都由最终 barH 反推，且以 barH - 2×上下留白 为上限，
  * 即「按钮外框 + 上下留白 ≤ 条高」恒成立，任何窗口比例下按钮都不会溢出条外被裁。
  * 部分车机 ROM 的 windowSize 上报的是像素值而非 dp，这里先与 Dimensions 的 dp 值比对，
- * 明显偏大时按 density 折算，保证 13% 是真实屏高占比。
+ * 明显偏大时按 density 折算，保证 26% 是真实屏高占比。
  */
-const getBarMetrics = (winHeight: number) => {
+const getBarMetrics = (winWidth: number, winHeight: number) => {
   const baseH = scaleSizeH(BAR_BASE_HEIGHT)
   const dims = Dimensions.get('window')
   const pixelRatio = PixelRatio.get() || 1
+  const rawWidth = winWidth > 0 ? winWidth : dims.width
+  const realWidth = rawWidth > dims.width * 1.2 ? rawWidth / pixelRatio : rawWidth
   const screenHeight = winHeight > 0
     ? (winHeight > dims.height * 1.2 ? winHeight / pixelRatio : winHeight)
     : dims.height
+  const isPortrait = realWidth < (winHeight > 0 ? winHeight : dims.height)
+  const maxScale = isPortrait ? BAR_MAX_SCALE_PORTRAIT : BAR_MAX_SCALE
   const targetH = Math.round(screenHeight * BAR_HEIGHT_RATIO)
-  const barH = Math.max(Math.round(baseH * BAR_MIN_RATIO), Math.min(baseH, targetH))
-  // barH 与 baseH 处于同一坐标系（createStyle 会对二者做同倍率处理），
-  // 所以下面这组派生尺寸的比例关系在最终渲染后依然成立
+  // 横向预算：条内一行要同时放下封面 + 文案 + 三个侧键 + 主键，
+  // 窗宽不够时（手机竖屏）条高到这里封顶，宁可少放大也不让按钮被挤出屏幕。
+  const layoutScale = Math.max(0.5, getLayoutScale())
+  const usableW = Math.max(120, realWidth / layoutScale - BAR_PAD_H * 2)
+  const widthCapH = Math.round(
+    (usableW - BAR_BTN_GAP * 2 - BAR_INFO_GAP - BAR_MIN_TEXT_W) / BAR_WIDTH_COEF,
+  )
+  const barH = Math.max(
+    Math.round(baseH * BAR_MIN_SCALE),
+    Math.min(Math.round(baseH * maxScale), targetH, widthCapH),
+  )
+  // zoom 用于字号：条高翻倍时字号同比放大（paddings 仍用 ratio，避免横向撑开）
+  const zoom = barH / Math.max(1, baseH)
   const padV = Math.max(4, Math.round(barH * BAR_PAD_V_RATIO))
   const btnCap = Math.max(24, barH - padV * 2)
-  // 主播放键 0.84 条高、侧键 0.74 条高，再统一压在 btnCap 以内
+  // 主播放键 0.84 条高、侧键 0.74 条高，再统一压在 btnCap 以内（放不下就取可用空间的最大值）
   const mainBtn = Math.min(btnCap, Math.max(28, Math.round(barH * 0.84)))
   const sideBtn = Math.min(btnCap, Math.max(26, Math.round(barH * 0.74)))
   const cover = Math.max(24, Math.min(Math.round(barH * 0.72), barH - padV * 2))
   return {
     barH,
-    ratio: Math.min(1, barH / Math.max(1, baseH)),
+    // ratio 仍钳在 1：只用来缩放内边距与圆角，条高翻倍时不把横向留白也撑开
+    ratio: Math.min(1, zoom),
+    zoom,
     padV,
     mainBtn,
     sideBtn,
@@ -85,23 +114,28 @@ export default memo(({ onOpenPlayDetail }: MiniPlayerBarProps) => {
   const { palette: skinPalette, on: skinOn } = useAuroraTheme()
   // 窗口高度直接取 Dimensions 的实时 dp 值：windowSizeTools 在部分车机 ROM 上
   // 报告的是像素值或旋转前的陈旧值，按屏高比例折算会把播放条顶回原基准高度
+  // 窗口宽度也订阅：条高上限在竖屏（宽 < 高）时放宽到 2.2 倍
+  const [winWidth, setWinWidth] = useState(() => Dimensions.get('window').width)
   const [winHeight, setWinHeight] = useState(() => Dimensions.get('window').height)
   useEffect(() => {
     const handleChange = () => {
-      setWinHeight(Dimensions.get('window').height)
+      const win = Dimensions.get('window')
+      setWinWidth(win.width)
+      setWinHeight(win.height)
     }
     const subscription = Dimensions.addEventListener('change', handleChange)
     return () => {
       subscription.remove()
     }
   }, [])
-  const metrics = useMemo(() => getBarMetrics(winHeight), [winHeight])
+  const metrics = useMemo(() => getBarMetrics(winWidth, winHeight), [winWidth, winHeight])
   const styles = useMemo(() => createStyles(skinPalette, skinOn, metrics), [skinPalette, skinOn, metrics])
   const fontSize = useMemo(() => ({
-    // 两行文案同样以条高为上限，避免字号倍率很高时文案顶出条外
-    name: Math.min(Math.max(10, Math.round(13 * metrics.ratio)), Math.max(11, Math.round(metrics.barH * 0.26))),
-    singer: Math.min(Math.max(9, Math.round(11 * metrics.ratio)), Math.max(10, Math.round(metrics.barH * 0.22))),
-    // 图标尺寸跟着按钮框走（0.5 比例，对齐原版 46 框 / 24 图标），不再由 ratio 单独推算
+    // 字号随条高同比放大（zoom = barH / 基准），但各自不超过条高的 0.26 / 0.22，
+    // 保证两行文案永远放得进条内，不会被撑出条外
+    name: Math.min(Math.max(10, Math.round(13 * metrics.zoom)), Math.max(11, Math.floor(metrics.barH * 0.26))),
+    singer: Math.min(Math.max(9, Math.round(11 * metrics.zoom)), Math.max(10, Math.floor(metrics.barH * 0.22))),
+    // 图标尺寸跟着按钮框走（0.5 比例，对齐原版 46 框 / 24 图标）
     icon: metrics.icon,
     playIcon: metrics.playIcon,
   }), [metrics])
