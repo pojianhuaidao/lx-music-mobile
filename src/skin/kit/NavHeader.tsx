@@ -1,4 +1,4 @@
-﻿import { memo, useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
@@ -18,19 +18,23 @@ interface NavItem {
 
 interface NavHeaderProps {
   env: KitEnv
-  /** 涓婚鍚嶏紝rail 褰㈡€佸乏渚у搧鐗屽潡鏄剧ず */
+  /** 主题名，rail 形态左侧品牌块显示 */
   title: string
   activeId: KitNavId
-  /** 绔栧睆浣跨敤鏇村ぇ瀛楀彿涓庣儹鍖?*/
+  /** 竖屏使用更大字号与热区 */
   compact?: boolean
   onOpen: (id: KitNavId) => void
 }
 
 /**
- * 涓婚瀵艰埅澶? *
- * 涓夌褰㈡€侀殢涓婚鍒囨崲锛岃€屼笉鏄彧鎹㈤鑹诧細
- * - capsule锛氳兌鍥婇珮浜紝閫変腑椤规暣鍧楀～鍏呭搧鐗岃壊锛堣交蹇€侀€氱敤锛夛紱
- * - underline锛氭枃瀛?+ 搴曢儴鐭珮浜潯锛屾棤濉厖锛堝厠鍒躲€佸亸鏉傚織鎰燂級锛? * - rail锛氬乏渚у搧鐗岃壊鍧?+ 甯﹀浘鏍囩殑瀵艰埅鍗＄墖锛岄€変腑椤瑰乏渚х珫鏉″己璋冿紙宸ヤ笟鎰燂級銆? * 涓夌褰㈡€侀兘鎸夈€屾枃瀛?鍥炬爣瀹為檯瀹藉害銆嶆樉寮忕畻瀹藉苟鏁翠綋妯悜鍙粴锛岀獎妯睆涓嬩笉浼氬帇鎵佹湯椤广€? */
+ * 主题导航头
+ *
+ * 三种形态随主题切换，而不是只换颜色：
+ * - capsule：胶囊高亮，选中项整块填充品牌色（轻快、通用）；
+ * - underline：文字 + 底部短高亮条，无填充（克制、偏杂志感）；
+ * - rail：左侧品牌色块 + 带图标的导航卡片，选中项左侧竖条强调（工业感）。
+ * 三种形态都按「文字/图标实际宽度」显式算宽并整体横向可滚，窄横屏下不会压扁末项。
+ */
 export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeaderProps) => {
   const { colors, layout } = env
   const variant = layout.nav
@@ -44,10 +48,10 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
   }), [compact, variant])
 
   const items = useMemo<NavItem[]>(() => ([
-    { id: 'nav_songlist', label: '鍙戠幇', icon: env.icons.navSonglist },
-    { id: 'nav_top', label: '鎺掕', icon: env.icons.navTop },
-    { id: 'nav_love', label: '鏀惰棌', icon: env.icons.navLove },
-    { id: 'nav_local', label: '鏈湴', icon: env.icons.navLocal },
+    { id: 'nav_songlist', label: '发现', icon: env.icons.navSonglist },
+    { id: 'nav_top', label: '排行', icon: env.icons.navTop },
+    { id: 'nav_love', label: '收藏', icon: env.icons.navLove },
+    { id: 'nav_local', label: '本地', icon: env.icons.navLocal },
   ]), [env.icons])
 
   const iconSize = compact ? 18 : 16
@@ -55,7 +59,7 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
   const tabLayout = useMemo(() => {
     const renderedFontSize = setSpText(navTabs.fontSize)
     const tabWidths = items.map(item => (
-      getNavTabWidth(item.label, renderedFontSize, navTabs.padH) + (showIcon ? iconSize + scaleSizeW(14) : 0)
+      getNavTabWidth(item.label, renderedFontSize, navTabs.padH) + (showIcon ? iconSize + scaleSizeW(6) : 0)
     ))
     return { tabWidths, contentWidth: getNavTabsContentWidth(tabWidths, navTabs.gap) }
   }, [items, navTabs, showIcon, iconSize])
@@ -124,7 +128,7 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
         <Icon name={env.icons.search} size={compact ? 18 : 16} color={colors.textPrimary} />
       </TouchableOpacity>
       <TouchableOpacity activeOpacity={0.7} onPress={() => { onOpen('nav_setting') }} style={styles.settingBtn}>
-        <Icon name={env.icons.setting} size={compact ? 18 : 15} color={colors.brand} />
+        <Icon name={env.icons.setting} size={compact ? 18 : 16} color={variant === 'underline' ? colors.textPrimary : '#FFFFFF'} />
       </TouchableOpacity>
     </View>
   )
@@ -169,7 +173,7 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: showIcon ? scaleSizeW(8) : 0,
+      paddingHorizontal: 0,
       paddingVertical: scaleSizeH(compact ? 7 : 6),
       borderRadius: env.layout.nav === 'underline'
         ? 0
@@ -208,17 +212,17 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
       backgroundColor: colors.brand,
     },
     searchBtn: {
-      width: scaleSizeW(compact ? 30 : 24),
-      height: scaleSizeW(compact ? 30 : 24),
-      borderRadius: scaleSizeW(14),
+      width: scaleSizeW(compact ? 34 : 30),
+      height: scaleSizeW(compact ? 34 : 30),
+      borderRadius: scaleSizeW(17),
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.soft,
     },
     settingBtn: {
-      width: scaleSizeW(compact ? 30 : 24),
-      height: scaleSizeW(compact ? 30 : 24),
-      borderRadius: scaleSizeW(14),
+      width: scaleSizeW(compact ? 34 : 30),
+      height: scaleSizeW(compact ? 34 : 30),
+      borderRadius: scaleSizeW(17),
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.soft,
