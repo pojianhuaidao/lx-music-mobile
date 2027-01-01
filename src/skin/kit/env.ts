@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Dimensions } from 'react-native'
 import useIsDark from '../useSkinMode'
 import type {
   SkinIconOverrides,
@@ -138,3 +139,30 @@ export const useKit = (skin: KitThemeInput): KitEnv => {
 }
 
 export { DEFAULT_ICONS }
+
+/**
+ * 读取窗口尺寸（dp）
+ *
+ * 直接取 Dimensions.get('window')：部分车机 ROM 的 windowSize 上报的是物理像素，
+ * 用它算封面等模块尺寸会把模块放大到数倍，直接把顶部信息栏挤出屏幕。
+ * Dimensions 是 RN 以 dp 为准的权威值，窗口变化时实时刷新。
+ */
+export const useWindowDp = () => {
+  const read = () => {
+    const dims = Dimensions.get('window')
+    return { width: dims.width, height: dims.height }
+  }
+  const [size, setSize] = useState(read)
+
+  useEffect(() => {
+    const handleChange = () => {
+      setSize(read())
+    }
+    const subscription = Dimensions.addEventListener('change', handleChange)
+    return () => {
+      subscription.remove()
+    }
+  }, [])
+
+  return size
+}

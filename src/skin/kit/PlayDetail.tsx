@@ -15,7 +15,6 @@ import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS, HEADER_HEIGHT as RAW_HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { useWindowSize } from '@/utils/hooks'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
 import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
@@ -25,7 +24,7 @@ import { COMPACT_HEIGHT, COMPACT_WIDTH } from '@/utils/windowBreakpoints'
 import PlayControls from './PlayControls'
 import PlayProgress from './PlayProgress'
 import PlayListPopup, { type KitPlayListPopupType } from './PlayListPopup'
-import { useKit, type KitEnv } from './env'
+import { useKit, useWindowDp, type KitEnv } from './env'
 import type { ThemeSeed } from '../themes/seeds'
 
 const V_HEADER_HEIGHT = scaleSizeH(RAW_HEADER_HEIGHT)
@@ -53,7 +52,7 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
   const centered = layout.detail === 'centered'
   const isHorizontal = orientation === 'horizontal'
   const statusBarHeight = useStatusbarHeight()
-  const winSize = useWindowSize()
+  const winSize = useWindowDp()
   const musicInfo = usePlayerMusicInfo()
   const progress = useProgress()
   const settingPopupRef = useRef<SettingPopupType>(null)
@@ -127,10 +126,10 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
         <Icon name={env.icons.back} size={20} color={colors.onPlay} />
       </TouchableOpacity>
       <View style={styles.headerInfo}>
-        <Text size={16} numberOfLines={1} color={colors.onPlay} style={styles.headerName}>
+        <Text size={15} numberOfLines={1} color={colors.onPlay} style={styles.headerName}>
           {musicInfo.name || '暂无播放'}
         </Text>
-        <Text size={11} numberOfLines={1} color={colors.onPlaySub}>
+        <Text size={10} numberOfLines={1} color={colors.onPlaySub}>
           {musicInfo.singer || seed.name}
         </Text>
       </View>

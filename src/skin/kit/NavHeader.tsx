@@ -59,7 +59,7 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
   const tabLayout = useMemo(() => {
     const renderedFontSize = setSpText(navTabs.fontSize)
     const tabWidths = items.map(item => (
-      getNavTabWidth(item.label, renderedFontSize, navTabs.padH) + (showIcon ? iconSize + scaleSizeW(6) : 0)
+      getNavTabWidth(item.label, renderedFontSize, navTabs.padH) + (showIcon ? iconSize + scaleSizeW(14) : 0)
     ))
     return { tabWidths, contentWidth: getNavTabsContentWidth(tabWidths, navTabs.gap) }
   }, [items, navTabs, showIcon, iconSize])
@@ -128,7 +128,7 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
         <Icon name={env.icons.search} size={compact ? 18 : 16} color={colors.textPrimary} />
       </TouchableOpacity>
       <TouchableOpacity activeOpacity={0.7} onPress={() => { onOpen('nav_setting') }} style={styles.settingBtn}>
-        <Icon name={env.icons.setting} size={compact ? 18 : 16} color={variant === 'underline' ? colors.textPrimary : '#FFFFFF'} />
+        <Icon name={env.icons.setting} size={compact ? 18 : 15} color={variant === 'underline' ? colors.brand : '#FFFFFF'} />
       </TouchableOpacity>
     </View>
   )
@@ -173,7 +173,7 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      paddingHorizontal: 0,
+      paddingHorizontal: showIcon ? scaleSizeW(8) : 0,
       paddingVertical: scaleSizeH(compact ? 7 : 6),
       borderRadius: env.layout.nav === 'underline'
         ? 0
@@ -212,20 +212,22 @@ const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
       backgroundColor: colors.brand,
     },
     searchBtn: {
-      width: scaleSizeW(compact ? 34 : 30),
-      height: scaleSizeW(compact ? 34 : 30),
-      borderRadius: env.layout.nav === 'underline' ? scaleSizeW(6) : scaleSizeW(17),
+      width: scaleSizeW(compact ? 30 : 24),
+      height: scaleSizeW(compact ? 30 : 24),
+      borderRadius: env.layout.nav === 'underline' ? scaleSizeW(6) : scaleSizeW(14),
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: env.layout.nav === 'underline' ? 'transparent' : colors.soft,
     },
     settingBtn: {
-      width: scaleSizeW(compact ? 34 : 30),
-      height: scaleSizeW(compact ? 34 : 30),
-      borderRadius: env.layout.nav === 'underline' ? scaleSizeW(6) : scaleSizeW(17),
+      width: scaleSizeW(compact ? 30 : 24),
+      height: scaleSizeW(compact ? 30 : 24),
+      borderRadius: env.layout.nav === 'underline' ? scaleSizeW(6) : scaleSizeW(14),
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.brand,
+      backgroundColor: env.layout.nav === 'underline' ? 'transparent' : colors.brand,
+      borderWidth: env.layout.nav === 'underline' ? 1 : 0,
+      borderColor: colors.brand,
       marginLeft: scaleSizeW(8),
     },
   })

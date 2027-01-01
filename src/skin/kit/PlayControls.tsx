@@ -142,15 +142,14 @@ const createStyles = (env: KitEnv, compact: boolean, centered: boolean) => creat
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: centered ? 'center' : 'space-between',
-    width: centered ? undefined : '100%',
+    justifyContent: 'center',
   },
   sideBtn: {
-    width: scaleSizeW(compact ? 30 : 34) * (centered ? 1.15 : 1),
+    width: scaleSizeW(compact ? 30 : 34),
     height: scaleSizeW(compact ? 30 : 34),
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: centered ? scaleSizeW(6) : 0,
+    marginHorizontal: scaleSizeW(centered ? 6 : 11),
   },
   playBtn: {
     alignItems: 'center',
