@@ -72,6 +72,10 @@ const HomeFrame = memo(({ seed, orientation }: HomeFrameProps) => {
           onOpen={handleOpen}
         />
         <View style={styles.body}>
+          <View pointerEvents="none" style={styles.atmosphere}>
+            <View style={[styles.glowLarge, { backgroundColor: env.colors.brand }]} />
+            <View style={[styles.glowSmall, { backgroundColor: env.colors.spot }]} />
+          </View>
           {orientation === 'horizontal' ? <HorizontalMain /> : <VerticalMain />}
         </View>
         <MiniBar env={env} title={seed.name} onOpenPlayDetail={handleOpenPlayDetail} />
@@ -88,6 +92,32 @@ const createStyles = (env: KitEnv) => createStyle({
   body: {
     flex: 1,
     backgroundColor: env.colors.background,
+    overflow: 'hidden',
+  },
+  atmosphere: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  glowLarge: {
+    position: 'absolute',
+    top: -220,
+    right: -140,
+    width: 460,
+    height: 460,
+    borderRadius: 230,
+    opacity: 0.1,
+  },
+  glowSmall: {
+    position: 'absolute',
+    left: -120,
+    bottom: -180,
+    width: 340,
+    height: 340,
+    borderRadius: 170,
+    opacity: 0.08,
   },
 })
 

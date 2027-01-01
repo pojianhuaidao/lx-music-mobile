@@ -10,7 +10,7 @@ import { usePlayerMusicInfo, useIsPlay } from '@/store/player/hook'
 import { useMusicExistsList } from '@/store/list/hook'
 import { collectMusic, playNext, playPrev, togglePlay, uncollectMusic } from '@/core/player/player'
 import { createStyle } from '@/utils/tools'
-import { scaleSizeW } from '@/utils/pixelRatio'
+import { pickReadableOn } from './env'
 import type { KitEnv } from './env'
 
 export interface PlayControlsProps {
@@ -22,12 +22,19 @@ export interface PlayControlsProps {
 
 type ModeName = 'play_list_loop' | 'play_list_random' | 'play_list_order' | 'play_single_loop' | 'play_single'
 
+/** 侧键直径（dp） */
+const SIDE_BTN = 44
+/** 侧键间距（dp） */
+const SIDE_GAP = 10
+/** 主播放键直径（dp） */
+const MAIN_BTN = 62
+
 /**
  * 播放控制行
  *
- * 播放模式、上一首/播放/下一首、收藏、播放列表入口，全部复用 core/player。
- * 播放键形态随主题变化：分栏主题用「实心方块 + 品牌色」，居中主题用「圆形描边 + 品牌填充」，
- * 图标字形也来自主题自己的图标语汇，因此不同主题的控制区一眼能分辨。
+ * 三组结构：左「播放模式 + 收藏」，中「上一首 / 播放 / 下一首」主控，右「播放列表」。
+ * 全部按钮使用固定 dp 尺寸与固定间距居中聚拢，超宽横屏不会被拉散成散点；
+ * 播放键取主题品牌色，并按品牌色亮度自动选择深/浅图标，避免浅色键配白图标糊成一片。
  */
 export default memo(({ env, onOpenPlayList, compact = false }: PlayControlsProps) => {
   const { colors, layout, radius } = env
@@ -97,43 +104,81 @@ export default memo(({ env, onOpenPlayList, compact = false }: PlayControlsProps
     }
   }, [loved, musicInfo.id])
 
-  const iconSize = compact ? 17 : 21
-  const mainIconSize = compact ? 21 : 27
-  const mainBtnSize = Math.round((compact ? 42 : 52) * (centered ? 1.08 : 1))
+  const scale = compact ? 0.86 : 1
+  const sideBtn = Math.round(SIDE_BTN * scale)
+  const mainBtn = Math.round(MAIN_BTN * scale)
+  const gap = Math.round(SIDE_GAP * scale)
+  const iconSize = Math.round((compact ? 18 : 21) * 1)
+  const subIconSize = Math.round((compact ? 16 : 18) * 1)
+  const mainIconSize = Math.round(mainBtn * 0.44)
+  const mainFg = pickReadableOn(colors.brand, colors.playBg)
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity activeOpacity={0.7} onPress={toggleNextPlayMode} style={styles.sideBtn}>
-        <Icon name={playModeIcon} size={compact ? 15 : 18} color={colors.onPlaySub} />
-      </TouchableOpacity>
-      <TouchableOpacity activeOpacity={0.7} onPress={() => { void playPrev() }} style={styles.sideBtn}>
-        <Icon name={env.icons.prev} size={iconSize} color={colors.onPlay} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => { void togglePlay() }}
-        style={{
-          ...styles.playBtn,
-          width: mainBtnSize,
-          height: mainBtnSize,
-          borderRadius: centered ? mainBtnSize / 2 : Math.min(radius, mainBtnSize / 3),
-        }}
-      >
-        <Icon
-          name={isPlay ? env.icons.pause : env.icons.play}
-          size={mainIconSize}
-          color={centered ? '#FFFFFF' : colors.playBg}
-        />
-      </TouchableOpacity>
-      <TouchableOpacity activeOpacity={0.7} onPress={() => { void playNext() }} style={styles.sideBtn}>
-        <Icon name={env.icons.next} size={iconSize} color={colors.onPlay} />
-      </TouchableOpacity>
-      <TouchableOpacity activeOpacity={0.7} onPress={handleToggleLove} style={styles.sideBtn}>
-        <Icon name={env.icons.love} size={compact ? 15 : 18} color={loved ? colors.danger : colors.onPlaySub} />
-      </TouchableOpacity>
-      <TouchableOpacity activeOpacity={0.7} onPress={onOpenPlayList} style={styles.sideBtn}>
-        <Icon name={env.icons.list} size={compact ? 15 : 18} color={colors.onPlaySub} />
-      </TouchableOpacity>
+      <View style={[styles.group, { marginRight: gap * 2 }]}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={toggleNextPlayMode}
+          style={[styles.ghostBtn, { width: sideBtn, height: sideBtn, marginRight: gap }]}
+        >
+          <Icon name={playModeIcon} size={subIconSize} color={colors.onPlaySub} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={handleToggleLove}
+          style={[styles.ghostBtn, { width: sideBtn, height: sideBtn }]}
+        >
+          <Icon
+            name={env.icons.love}
+            size={subIconSize}
+            color={loved ? colors.danger : colors.onPlaySub}
+          />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.group}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => { void playPrev() }}
+          style={[styles.ghostBtn, { width: sideBtn, height: sideBtn, marginRight: gap }]}
+        >
+          <Icon name={env.icons.prev} size={iconSize} color={colors.onPlay} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => { void togglePlay() }}
+          style={{
+            ...styles.playBtn,
+            width: mainBtn,
+            height: mainBtn,
+            borderRadius: centered ? mainBtn / 2 : Math.min(radius + 8, mainBtn / 3),
+            backgroundColor: colors.brand,
+          }}
+        >
+          <Icon
+            name={isPlay ? env.icons.pause : env.icons.play}
+            size={mainIconSize}
+            color={mainFg}
+          />
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => { void playNext() }}
+          style={[styles.ghostBtn, { width: sideBtn, height: sideBtn, marginLeft: gap }]}
+        >
+          <Icon name={env.icons.next} size={iconSize} color={colors.onPlay} />
+        </TouchableOpacity>
+      </View>
+
+      <View style={[styles.group, { marginLeft: gap * 2 }]}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={onOpenPlayList}
+          style={[styles.ghostBtn, { width: sideBtn, height: sideBtn }]}
+        >
+          <Icon name={env.icons.list} size={subIconSize} color={colors.onPlaySub} />
+        </TouchableOpacity>
+      </View>
     </View>
   )
 })
@@ -144,17 +189,18 @@ const createStyles = (env: KitEnv, compact: boolean, centered: boolean) => creat
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sideBtn: {
-    width: scaleSizeW(compact ? 30 : 34),
-    height: scaleSizeW(compact ? 30 : 34),
+  group: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ghostBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: scaleSizeW(centered ? 6 : 11),
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
   },
   playBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: centered ? env.colors.brand : env.colors.brandAlt,
-    marginHorizontal: centered ? scaleSizeW(8) : 0,
   },
 })

@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
-import { AppState, TouchableOpacity, View } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppState, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native'
 
 import Image from '@/components/common/Image'
 import Text from '@/components/common/Text'
@@ -12,14 +12,12 @@ import SettingPopup, { type SettingPopupType } from '@/screens/PlayDetail/compon
 
 import { pop } from '@/navigation'
 import { setComponentId } from '@/core/common'
-import { COMPONENT_IDS, HEADER_HEIGHT as RAW_HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
+import { COMPONENT_IDS, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { useStatusbarHeight } from '@/store/common/hook'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
-import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { createStyle } from '@/utils/tools'
-import { COMPACT_HEIGHT, COMPACT_WIDTH } from '@/utils/windowBreakpoints'
 
 import PlayControls from './PlayControls'
 import PlayProgress from './PlayProgress'
@@ -27,9 +25,12 @@ import PlayListPopup, { type KitPlayListPopupType } from './PlayListPopup'
 import { useKit, useWindowDp, type KitEnv } from './env'
 import type { ThemeSeed } from '../themes/seeds'
 
-const V_HEADER_HEIGHT = scaleSizeH(RAW_HEADER_HEIGHT)
-const FOOTER_HEIGHT = scaleSizeH(92)
-const H_HEADER_HEIGHT = 46
+/** 顶部信息栏高度：按 dp 固定，避免低矮横屏被 scale 放大挤占正文 */
+const HEADER_HEIGHT = 54
+/** 信息栏两侧操作按钮直径 */
+const HEADER_BTN = 34
+/** 封面与歌词之间的最小间距 */
+const COVER_GAP = 18
 
 interface DetailProps {
   seed: ThemeSeed
@@ -40,11 +41,12 @@ interface DetailProps {
 /**
  * 主题播放详情页
  *
- * 两种版式由主题的 layout.detail 决定，而不是只换颜色：
- * - side：左封面右歌词的左右分栏，控制区左对齐；
- * - centered：封面居中偏上、歌词铺满、控件与胶囊进度居中，播放键更大更圆。
- * 歌词始终复用洛雪原生 Lyric（自动跟随、手动浏览恢复逻辑不变），仅覆盖配色；
- * 播放器内核、播放状态、常亮逻辑完全复用，不做任何改动。
+ * 版式由主题 layout.detail 决定（side 左右分栏 / centered 居中大封面），
+ * 但所有主题共用同一套「信息栏 + 舞台 + 进度 + 控制」骨架：
+ * - 封面尺寸来自正文区 onLayout 实测值，任何窗口比例下都不会溢出、不会盖住信息栏；
+ * - 舞台背景有品牌色光斑，避免大片纯色显得像拼色板；
+ * - 控制行按固定 dp 间距居中聚拢，超宽横屏也不会被拉散。
+ * 歌词始终复用洛雪原生 Lyric，播放内核、常亮逻辑不做任何改动。
  */
 const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) => {
   const env = useKit(seed)
@@ -58,10 +60,19 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
   const settingPopupRef = useRef<SettingPopupType>(null)
   const playListPopupRef = useRef<KitPlayListPopupType>(null)
 
-  const isCompact = winSize.width < COMPACT_WIDTH || winSize.height < COMPACT_HEIGHT
+  const [bodySize, setBodySize] = useState({ width: 0, height: 0 })
+  const handleBodyLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout
+    setBodySize(prev => (
+      Math.abs(prev.width - width) < 1 && Math.abs(prev.height - height) < 1
+        ? prev
+        : { width, height }
+    ))
+  }, [])
+
   const styles = useMemo(
-    () => createStyles(env, isHorizontal, centered, isCompact),
-    [env, isHorizontal, centered, isCompact],
+    () => createStyles(env, isHorizontal, centered),
+    [env, isHorizontal, centered],
   )
 
   const lyricColors = useMemo<LyricColorOverride>(() => ({
@@ -105,17 +116,24 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
     if (id) void pop(id)
   }
 
-  // 封面尺寸随窗口实时重算：超宽横屏与矮竖窗下都不溢出、也不把歌词挤到不可读
+  // 封面尺寸完全依据正文区实测尺寸推导：先保证不溢出，再决定大小
   const coverSize = useMemo(() => {
+    const baseW = bodySize.width || winSize.width * 0.8
+    const baseH = bodySize.height || Math.max(winSize.height - statusBarHeight - HEADER_HEIGHT - 110, 140)
+    let size: number
     if (isHorizontal) {
-      const availHeight = Math.max(winSize.height - statusBarHeight - H_HEADER_HEIGHT - 108, 120)
-      const availWidth = winSize.width * (centered ? 0.26 : 0.34)
-      return Math.max(Math.floor(Math.min(availWidth, availHeight * (centered ? 0.72 : 0.94))), 90)
+      size = centered
+        ? Math.min(baseH * 0.54, baseW * 0.28)
+        : Math.min(baseH - 12, baseW * 0.31)
+    } else {
+      size = centered
+        ? Math.min(baseH * 0.46, baseW * 0.6)
+        : Math.min(baseH - 16, baseW * 0.4)
     }
-    const availHeight = Math.max(winSize.height - statusBarHeight - V_HEADER_HEIGHT - FOOTER_HEIGHT, 160)
-    const availWidth = winSize.width * (centered ? 0.62 : 0.42)
-    return Math.max(Math.floor(Math.min(availWidth, availHeight * (centered ? 0.5 : 0.38))), 96)
-  }, [isHorizontal, centered, winSize.width, winSize.height, statusBarHeight])
+    return Math.max(76, Math.floor(size))
+  }, [bodySize.width, bodySize.height, isHorizontal, centered, winSize.width, winSize.height, statusBarHeight])
+
+  const coverRadius = centered ? Math.round(coverSize / 2) : Math.min(env.radius + 4, 20)
 
   const header = (
     <View
@@ -123,34 +141,52 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
       nativeID={isHorizontal ? undefined : NAV_SHEAR_NATIVE_IDS.playDetail_header}
     >
       <TouchableOpacity activeOpacity={0.7} onPress={back} style={styles.headerBtn}>
-        <Icon name={env.icons.back} size={20} color={colors.onPlay} />
+        <Icon name={env.icons.back} size={19} color={colors.onPlay} />
       </TouchableOpacity>
       <View style={styles.headerInfo}>
         <Text size={15} numberOfLines={1} color={colors.onPlay} style={styles.headerName}>
           {musicInfo.name || '暂无播放'}
         </Text>
-        <Text size={10} numberOfLines={1} color={colors.onPlaySub}>
+        <Text size={10} numberOfLines={1} color={colors.onPlaySub} style={styles.headerSinger}>
           {musicInfo.singer || seed.name}
         </Text>
       </View>
       <TouchableOpacity activeOpacity={0.7} onPress={() => { playListPopupRef.current?.show() }} style={styles.headerBtn}>
-        <Icon name={env.icons.list} size={18} color={colors.onPlaySub} />
+        <Icon name={env.icons.list} size={17} color={colors.onPlaySub} />
       </TouchableOpacity>
       <TouchableOpacity activeOpacity={0.7} onPress={() => { settingPopupRef.current?.show() }} style={styles.headerBtn}>
-        <Icon name={env.icons.setting} size={18} color={colors.onPlaySub} />
+        <Icon name={env.icons.setting} size={17} color={colors.onPlaySub} />
       </TouchableOpacity>
     </View>
   )
 
   const cover = (
-    <View style={centered ? styles.coverWrapCentered : styles.coverWrap}>
+    <View
+      style={[
+        styles.coverWrap,
+        centered ? styles.coverWrapCentered : null,
+        { width: coverSize, height: coverSize, marginRight: centered || !isHorizontal ? 0 : COVER_GAP },
+      ]}
+    >
       <View
-        style={{
-          ...styles.coverCard,
-          width: coverSize,
-          height: coverSize,
-          borderRadius: centered ? Math.round(coverSize / 2) : env.radius,
-        }}
+        style={[
+          styles.coverGlow,
+          {
+            borderRadius: coverRadius + 10,
+            backgroundColor: colors.brand,
+          },
+        ]}
+      />
+      <View
+        style={[
+          styles.coverCard,
+          {
+            width: coverSize,
+            height: coverSize,
+            borderRadius: coverRadius,
+            borderColor: colors.divider,
+          },
+        ]}
       >
         <Image
           url={musicInfo.pic}
@@ -163,7 +199,7 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
 
   const footer = (
     <View
-      style={centered ? styles.footerCentered : styles.footer}
+      style={styles.footer}
       nativeID={isHorizontal ? undefined : NAV_SHEAR_NATIVE_IDS.playDetail_player}
     >
       <PlayProgress
@@ -172,58 +208,44 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
         duration={progress.maxPlayTime}
         nowPlayTimeStr={progress.nowPlayTimeStr}
         maxPlayTimeStr={progress.maxPlayTimeStr}
-        trackHeight={isCompact ? 3 : 4}
-        showTime={!centered}
+        trackHeight={4}
+        showTime
       />
       <View style={styles.controlWrap}>
         <PlayControls
           env={env}
-          compact={isCompact}
           onOpenPlayList={() => { playListPopupRef.current?.show() }}
         />
       </View>
     </View>
   )
 
-  const body = isHorizontal
-    ? (
-      <View style={centered ? styles.bodyCentered : styles.body}>
-        {cover}
-        <View style={styles.lyricWrap}>
-          <HorizontalLyric lineColors={lyricColors} />
-        </View>
-      </View>
-      )
-    : centered
-      ? (
-        <>
-          {cover}
-          <View style={styles.lyricWrap}>
-            <VerticalLyric lineColors={lyricColors} />
-          </View>
-        </>
-        )
-      : (
-        <View style={styles.bodyInline}>
-          {cover}
-          <View style={styles.lyricInline}>
-            <VerticalLyric lineColors={lyricColors} />
-          </View>
-        </View>
-        )
+  const lyricBlock = (
+    <View style={styles.lyricWrap}>
+      {
+        isHorizontal
+          ? <HorizontalLyric lineColors={lyricColors} />
+          : <VerticalLyric lineColors={lyricColors} />
+      }
+    </View>
+  )
 
   return (
     <PageContent>
       <StatusBar />
-      <View
-        style={{
-          ...styles.container,
-          paddingTop: statusBarHeight,
-          paddingHorizontal: scaleSizeW(env.gutter),
-        }}
-      >
+      <View style={[styles.container, { paddingTop: statusBarHeight }]}>
+        <View pointerEvents="none" style={styles.atmosphere}>
+          <View style={[styles.glowLarge, { backgroundColor: colors.brand }]} />
+          <View style={[styles.glowSmall, { backgroundColor: colors.spot }]} />
+        </View>
         {header}
-        {body}
+        <View
+          style={[styles.body, centered ? styles.bodyCentered : styles.bodySide]}
+          onLayout={handleBodyLayout}
+        >
+          {cover}
+          {lyricBlock}
+        </View>
         {footer}
       </View>
       <SettingPopup
@@ -236,66 +258,102 @@ const PlayDetailFrame = memo(({ seed, componentId, orientation }: DetailProps) =
   )
 })
 
-const createStyles = (
-  env: KitEnv,
-  isHorizontal: boolean,
-  centered: boolean,
-  isCompact: boolean,
-) => {
-  const { colors, radius } = env
+const createStyles = (env: KitEnv, isHorizontal: boolean, centered: boolean) => {
+  const { colors } = env
   return createStyle({
     container: {
       flex: 1,
       backgroundColor: colors.playBg,
-      paddingBottom: scaleSizeH(centered ? 12 : 10),
+      paddingHorizontal: 20,
+      paddingBottom: 10,
+      overflow: 'hidden',
+    },
+    atmosphere: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      overflow: 'hidden',
+    },
+    glowLarge: {
+      position: 'absolute',
+      top: -180,
+      left: -120,
+      width: 420,
+      height: 420,
+      borderRadius: 210,
+      opacity: 0.16,
+    },
+    glowSmall: {
+      position: 'absolute',
+      right: -90,
+      bottom: -140,
+      width: 320,
+      height: 320,
+      borderRadius: 160,
+      opacity: 0.12,
     },
     header: {
-      height: isHorizontal ? H_HEADER_HEIGHT : V_HEADER_HEIGHT,
+      height: HEADER_HEIGHT,
       flexDirection: 'row',
       alignItems: 'center',
+      // 信息栏必须压住正文：正文里溢出的封面不能盖住歌名与返回键
+      zIndex: 5,
+      backgroundColor: 'transparent',
     },
     headerBtn: {
-      width: 34,
-      height: 34,
+      width: HEADER_BTN,
+      height: HEADER_BTN,
       alignItems: 'center',
       justifyContent: 'center',
+      borderRadius: HEADER_BTN / 2,
+      backgroundColor: 'rgba(255,255,255,0.08)',
+      marginLeft: 8,
     },
     headerInfo: {
       flex: 1,
       justifyContent: 'center',
-      paddingHorizontal: 6,
+      paddingHorizontal: 12,
     },
     headerName: {
-      fontWeight: 'bold',
+      fontWeight: '700',
+    },
+    headerSinger: {
+      marginTop: 1,
     },
     body: {
       flex: 1,
-      flexDirection: 'row',
+      overflow: 'hidden',
+    },
+    bodySide: {
+      flexDirection: isHorizontal ? 'row' : 'row',
       alignItems: 'center',
     },
     bodyCentered: {
-      flex: 1,
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    bodyInline: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
     },
     coverWrap: {
       alignItems: 'center',
       justifyContent: 'center',
     },
     coverWrapCentered: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingTop: scaleSizeH(6),
-      paddingBottom: scaleSizeH(8),
+      marginBottom: 10,
+    },
+    coverGlow: {
+      position: 'absolute',
+      top: -6,
+      left: -6,
+      right: -6,
+      bottom: -6,
+      opacity: 0.22,
     },
     coverCard: {
-      backgroundColor: colors.card,
       overflow: 'hidden',
+      borderWidth: 1,
+      backgroundColor: colors.card,
     },
     cover: {
       width: '100%',
@@ -304,25 +362,16 @@ const createStyles = (
     lyricWrap: {
       flex: 1,
       alignSelf: 'stretch',
-    },
-    lyricInline: {
-      flex: 1,
-      alignSelf: 'stretch',
-      marginLeft: scaleSizeW(12),
+      paddingHorizontal: isHorizontal ? 16 : 0,
+      paddingLeft: centered || !isHorizontal ? (isHorizontal ? 0 : 0) : 18,
     },
     footer: {
-      paddingHorizontal: scaleSizeW(4),
-      paddingTop: isHorizontal ? 0 : scaleSizeH(4),
-    },
-    footerCentered: {
-      paddingHorizontal: scaleSizeW(centered ? 28 : 4),
-      alignItems: 'center',
-      paddingTop: scaleSizeH(2),
+      paddingTop: 6,
+      paddingBottom: 2,
     },
     controlWrap: {
-      marginTop: scaleSizeH(isCompact ? 4 : 6),
+      marginTop: 10,
       alignItems: 'center',
-      alignSelf: 'stretch',
     },
   })
 }

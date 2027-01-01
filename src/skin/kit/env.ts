@@ -141,6 +141,23 @@ export const useKit = (skin: KitThemeInput): KitEnv => {
 export { DEFAULT_ICONS }
 
 /**
+ * 按背景色亮度挑一个可读的前景色
+ *
+ * 品牌色深浅差异很大（香槟金很亮、海蓝偏深），播放键这类实心大色块
+ * 如果固定用白色图标，浅品牌色下会糊成一片，因此按相对亮度在深/浅之间二选一。
+ */
+export const pickReadableOn = (background: string, darkCandidate: string): string => {
+  const hex = background.replace('#', '')
+  if (hex.length < 6) return '#FFFFFF'
+  const r = parseInt(hex.slice(0, 2), 16)
+  const g = parseInt(hex.slice(2, 4), 16)
+  const b = parseInt(hex.slice(4, 6), 16)
+  if ([r, g, b].some(n => Number.isNaN(n))) return '#FFFFFF'
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return luminance > 0.62 ? darkCandidate : '#FFFFFF'
+}
+
+/**
  * 读取窗口尺寸（dp）
  *
  * 直接取 Dimensions.get('window')：部分车机 ROM 的 windowSize 上报的是物理像素，
