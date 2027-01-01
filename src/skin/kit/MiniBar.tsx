@@ -109,7 +109,9 @@ const getBarMetrics = () => {
   const targetScale = isPortrait ? BAR_SCALE_MAX_PORTRAIT : BAR_SCALE_TARGET
 
   // 悬浮形态左右各留 12，按最窄口径扣除，保证任何形态下歌名都不会顶到控制组
-  const barW = winW - 24
+  // 窄窗再额外留 8dp 余量：浮动卡片左右各 12 的 margin 加上各控件取整误差，
+  // 实测会把预算吃穿几 dp，表现为歌名被压成省略号，这里按最保守口径扣。
+  const barW = winW - (isPortrait ? 32 : 24)
   // 窗宽预算：
   // - 横屏宽窗：控制组居中，左侧只占半屏，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组半宽」
   // - 竖屏窄窗：控制组靠右紧排，整条可用，需要「内衬 + 封面 + 间距 + 歌名 + 间距 + 控制组」
