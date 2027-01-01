@@ -31,6 +31,28 @@ const BAR_GAP = 10
 const BAR_PAD_H = 18
 
 /**
+ * 放大策略（本轮需求）
+ *
+ * 播放条与控件整体放大到原版的 2 倍，条高同步抬高，控件全部由条高派生，
+ * 保证「按钮外框 + 上下留白 ≤ 条高」，任何倍率下都不出现裁切。
+ * - 下限 BAR_SCALE_MIN：绝不低于原版 58dp；
+ * - 横屏目标 2.0 倍，竖屏允许到 2.2 倍；
+ * - 实际倍率再受窗宽/窗高预算约束，空间不足时取可容纳的最大值，不做 2 倍强塞。
+ */
+/** 目标放大倍率（横屏） */
+const BAR_SCALE_TARGET = 2
+/** 目标放大倍率上限（竖屏） */
+const BAR_SCALE_MAX_PORTRAIT = 2.2
+/** 倍率下限：原版大小 */
+const BAR_SCALE_MIN = 1
+/** 条高最多占窗高比例，避免条高把内容区吃光 */
+const BAR_MAX_HEIGHT_RATIO = 0.34
+/** 歌名区最小可读宽度，参与窗宽预算 */
+const BAR_MIN_TEXT_W = 72
+/** 基准倍率 1 时，除封面外的一排控件 + 内衬总宽（side*2 + play + gap*2 + list + 文字左距） */
+const BAR_BASE_ROW_W = BAR_SIDE_BTN * 2 + BAR_MAIN_BTN + BAR_GAP * 2 + BAR_SIDE_BTN + BAR_GAP
+
+/**
  * 迷你播放条底色透明度
  *
  * 播放条常驻首页底部，不透明卡片底色等于把下面内容整条遮住；
@@ -60,16 +82,44 @@ const toRgba = (color: string, alpha: number) => {
  * 播放条被放大到 200dp 上下（实测 289px），把中部内容区整块吃掉。
  * 播放条是容器而不是文本，尺寸应当恒定：这里锚定洛雪原版手机版比例（条高约为原版的 2/3）。
  */
-const getBarMetrics = () => ({
-  barH: BAR_HEIGHT,
-  cover: BAR_COVER,
-  side: BAR_SIDE_BTN,
-  play: BAR_MAIN_BTN,
-  gap: BAR_GAP,
-  icon: 18,
-  playIcon: 22,
-  list: BAR_SIDE_BTN,
-})
+/**
+ * 条高与控件尺寸全部由「条高」派生。
+ *
+ * 先按窗宽、窗高算出本窗口能容纳的最大倍率，再一次性把条高与各控件按同倍率放大，
+ * 控件之间比例保持原样（主键 38/58、侧键 34/58、封面 40/58、间距 10/58、图标 18/58），
+ * 因此放大后视觉比例与原版一致，且按钮外框 + 上下留白 ≤ 条高。
+ */
+const getBarMetrics = () => {
+  const win = Dimensions.get('window')
+  const winW = win.width
+  const winH = win.height
+  const isPortrait = winH > winW
+  const targetScale = isPortrait ? BAR_SCALE_MAX_PORTRAIT : BAR_SCALE_TARGET
+
+  // 窗宽预算：内衬 + 一排控件 + 最小歌名宽 必须放得下
+  const widthCap = (winW - BAR_PAD_H * 2 - BAR_MIN_TEXT_W) / BAR_BASE_ROW_W
+  // 窗高预算：条高不得吃掉过多内容区
+  const heightCap = (winH * BAR_MAX_HEIGHT_RATIO) / BAR_HEIGHT
+
+  const scale = Math.max(BAR_SCALE_MIN, Math.min(targetScale, widthCap, heightCap))
+  const barH = Math.round(BAR_HEIGHT * scale)
+  const ratio = barH / BAR_HEIGHT
+  const scaled = (base: number) => Math.round(base * ratio)
+
+  return {
+    barH,
+    cover: scaled(BAR_COVER),
+    side: scaled(BAR_SIDE_BTN),
+    play: scaled(BAR_MAIN_BTN),
+    gap: scaled(BAR_GAP),
+    icon: scaled(18),
+    playIcon: scaled(22),
+    list: scaled(BAR_SIDE_BTN),
+    nameSize: Math.min(17, Math.max(9, scaled(9))),
+    singerSize: Math.min(13, Math.max(7, scaled(7))),
+    progressH: Math.max(2, scaled(2)),
+  }
+}
 
 /**
  * 主题迷你播放条
@@ -136,10 +186,10 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
           style={[styles.cover, coverBox]}
         />
         <View style={styles.info}>
-          <Text size={9} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
+          <Text size={metrics.nameSize} color={colors.textPrimary} numberOfLines={1} style={styles.name}>
             {musicInfo.name || '暂无播放'}
           </Text>
-          <Text size={7} color={colors.textSecondary} numberOfLines={1} style={styles.singer}>
+          <Text size={metrics.singerSize} color={colors.textSecondary} numberOfLines={1} style={styles.singer}>
             {musicInfo.singer || title}
           </Text>
         </View>
@@ -173,7 +223,7 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
   const { colors, radius } = env
   const isFloat = env.layout.bar === 'float'
   const gap = metrics.gap
-  const padH = 14
+  const padH = BAR_PAD_H
   const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
   // 整条底由不透明卡片色改为半透明，透出下层背景，不再压住其它内容；
   // 浮动形态再叠一层极淡的浅色描边，避免半透明后边界糊掉、失去层次。
@@ -254,11 +304,11 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       left: 0,
       right: 0,
       bottom: 0,
-      height: 2,
+      height: metrics.progressH,
       backgroundColor: colors.divider,
     },
     progressBar: {
-      height: 2,
+      height: metrics.progressH,
       backgroundColor: colors.highlight,
     },
   })
