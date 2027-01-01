@@ -110,9 +110,21 @@ const getBarMetrics = () => {
   const ratio = barH / BAR_HEIGHT
   const scaled = (base: number) => Math.round(base * ratio)
 
+  // 控制组绝对居中：左侧信息区最多只到控制组左沿，多余宽度留白，绝不压在按钮上
+  const ctrlW = scaled(BAR_SIDE_BTN) * 2 + scaled(BAR_MAIN_BTN) + scaled(BAR_GAP) * 2
+  const infoRight = Math.max(
+    barW / 2 - ctrlW / 2 - scaled(BAR_GAP),
+    BAR_PAD_H + scaled(BAR_COVER) + scaled(BAR_GAP),
+  )
+  const mainMarginRight = Math.max(
+    barW - BAR_PAD_H - infoRight,
+    scaled(BAR_COVER) + scaled(BAR_GAP),
+  )
+
   return {
     barH,
     winW,
+    mainMarginRight,
     cover: scaled(BAR_COVER),
     side: scaled(BAR_SIDE_BTN),
     play: scaled(BAR_MAIN_BTN),
@@ -175,8 +187,7 @@ export default memo(({ env, title, onOpenPlayDetail }: MiniBarProps) => {
     marginHorizontal: isFloat ? 12 : 0,
     marginBottom: isFloat ? 6 : 0,
   }
-  const ctrlWidth = metrics.side * 2 + metrics.play + metrics.gap * 2
-  const mainBox = { marginRight: ctrlWidth + metrics.list + metrics.gap }
+  const mainBox = { marginRight: metrics.mainMarginRight }
   const coverBox = { width: metrics.cover, height: metrics.cover }
   const sideBox = { width: metrics.side, height: metrics.side }
   const playBox = { width: metrics.play, height: metrics.play, marginHorizontal: metrics.gap }
@@ -229,11 +240,6 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
   const isFloat = env.layout.bar === 'float'
   const gap = metrics.gap
   const padH = BAR_PAD_H
-  const ctrlWidth = metrics.side * 2 + metrics.play + gap * 2
-  // 控制组绝对居中，左侧信息区最多只能到控制组左沿：多出的宽度留白，绝不压到按钮上
-  const barW = metrics.winW - 24
-  const infoRight = Math.max(barW / 2 - ctrlWidth / 2 - gap, padH + metrics.cover + gap)
-  const mainMarginRight = Math.max(barW - padH - infoRight, metrics.cover + gap)
   // 整条底由不透明卡片色改为半透明，透出下层背景，不再压住其它内容；
   // 浮动形态再叠一层极淡的浅色描边，避免半透明后边界糊掉、失去层次。
   const barBg = toRgba(colors.card, BAR_BG_ALPHA)
@@ -257,7 +263,7 @@ const createStyles = (env: KitEnv, metrics: ReturnType<typeof getBarMetrics>) =>
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      marginRight: mainMarginRight,
+      marginRight: metrics.mainMarginRight,
     },
     cover: {
       width: metrics.cover,
