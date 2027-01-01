@@ -1,8 +1,7 @@
 import { memo, useMemo } from 'react'
-import { TouchableOpacity, View } from 'react-native'
+import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import { createStyle } from '@/utils/tools'
 import type { KitEnv } from './env'
 import type { KitNavId } from './NavHeader'
 
@@ -27,10 +26,10 @@ interface SideNavProps {
  * 让「鎏金」这类主题在版式上也能和另外四套区分开，而不是只换配色。
  * 所有尺寸写死 dp，避免车机字号倍率把侧栏撑宽。
  */
-const SIDE_WIDTH = 92
-const BRAND_SIZE = 40
-const ITEM_HEIGHT = 56
-const ICON_SIZE = 20
+const SIDE_WIDTH = 88
+const BRAND_SIZE = 36
+const ITEM_HEIGHT = 48
+const ICON_SIZE = 18
 
 export default memo(({ env, title, activeId, onOpen }: SideNavProps) => {
   const { colors } = env
@@ -76,10 +75,11 @@ export default memo(({ env, title, activeId, onOpen }: SideNavProps) => {
   )
 })
 
-const createStyles = (env: KitEnv) => createStyle({
+// 侧栏全部尺寸写死 dp：不能用 createStyle，它会把 height/width 再乘一次字号倍率
+const createStyles = (env: KitEnv) => StyleSheet.create({
   container: {
     width: SIDE_WIDTH,
-    paddingVertical: 10,
+    paddingVertical: 8,
     alignItems: 'center',
     borderRightWidth: 1,
     borderRightColor: env.colors.divider,
@@ -91,7 +91,7 @@ const createStyles = (env: KitEnv) => createStyle({
     backgroundColor: env.colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 8,
   },
   brandText: { fontWeight: '700' },
   list: {
@@ -100,12 +100,12 @@ const createStyles = (env: KitEnv) => createStyle({
     alignItems: 'center',
   },
   item: {
-    width: SIDE_WIDTH - 14,
+    width: SIDE_WIDTH - 12,
     height: ITEM_HEIGHT,
-    borderRadius: 12,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   itemActive: {
     backgroundColor: env.colors.soft,
@@ -113,8 +113,8 @@ const createStyles = (env: KitEnv) => createStyle({
   activeBar: {
     position: 'absolute',
     left: 0,
-    top: 14,
-    bottom: 14,
+    top: 10,
+    bottom: 10,
     width: 3,
     borderRadius: 2,
     backgroundColor: env.colors.brand,
@@ -127,8 +127,8 @@ const createStyles = (env: KitEnv) => createStyle({
     alignItems: 'center',
   },
   footerBtn: {
-    width: 38,
-    height: 38,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },

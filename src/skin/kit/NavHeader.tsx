@@ -1,8 +1,7 @@
 import { memo, useMemo } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native'
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
-import { createStyle } from '@/utils/tools'
 import { scaleSizeH, scaleSizeW, setSpText } from '@/utils/pixelRatio'
 import { getNavTabMetrics, getNavTabWidth, getNavTabsContentWidth } from '@/skin/common/navTabs'
 import type { NAV_ID_Type } from '@/config/constant'
@@ -136,13 +135,14 @@ export default memo(({ env, title, activeId, compact = false, onOpen }: NavHeade
 
 const createStyles = (env: KitEnv, compact: boolean, showIcon: boolean) => {
   const { colors } = env
-  return createStyle({
+  return StyleSheet.create({
     container: {
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: compact ? 16 : 18,
-      // 固定 dp：scaleSizeH 会再乘一次应用字号倍率，车机上被放大到近百 dp，白白吃掉正文高度
-  height: compact ? 54 : 56,
+      // 这里刻意用 StyleSheet.create 而不是 createStyle：后者会把 height 再过一遍
+      // scaleSizeH（含应用字号倍率），车机上 56dp 会被放大成近百 dp，白白吃掉正文高度
+      height: compact ? 54 : 56,
       borderBottomWidth: env.layout.nav === 'underline' ? 1 : 0,
       borderBottomColor: colors.divider,
     },
