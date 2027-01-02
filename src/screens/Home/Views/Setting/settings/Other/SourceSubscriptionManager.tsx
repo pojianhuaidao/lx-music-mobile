@@ -1,7 +1,6 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react'
+import { Modal, Pressable, ScrollView, View } from 'react-native'
 
-import Dialog, { type DialogType } from '@/components/common/Dialog'
 import Text from '@/components/common/Text'
 import Input from '@/components/common/Input'
 import Button from '../../components/Button'
@@ -46,7 +45,7 @@ export default forwardRef<SourceSubscriptionManagerType, SourceSubscriptionManag
 }, ref) => {
   const t = useI18n()
   const theme = useTheme()
-  const dialogRef = useRef<DialogType>(null)
+  const [visible, setVisible] = useState(false)
   const [entries, setEntries] = useState<Record<string, SourceUpdateEntry>>({})
   const [busyId, setBusyId] = useState('')
   const [checkingAll, setCheckingAll] = useState(false)
@@ -54,10 +53,15 @@ export default forwardRef<SourceSubscriptionManagerType, SourceSubscriptionManag
   const [newName, setNewName] = useState('')
   const [newUrl, setNewUrl] = useState('')
 
+  const close = useCallback(() => {
+    setVisible(false)
+    setShowAdd(false)
+  }, [])
+
   useImperativeHandle(ref, () => ({
-    setVisible(visible: boolean) {
-      if (!visible) setShowAdd(false)
-      dialogRef.current?.setVisible(visible)
+    setVisible(_visible: boolean) {
+      setVisible(_visible)
+      if (!_visible) setShowAdd(false)
     },
   }), [])
 
@@ -207,7 +211,7 @@ export default forwardRef<SourceSubscriptionManagerType, SourceSubscriptionManag
     const busy = busyId === sub.id
     const canApply = !!entry && (entry.status === 'update' || entry.status === 'no-target')
     return (
-      <View key={sub.id} style={{ ...styles.card, backgroundColor: theme['c-primary-light-100-alpha-100'] }}>
+      <View key={sub.id} style={{ ...styles.card, backgroundColor: theme['c-primary-input-background'] }}>
         <View style={styles.cardHead}>
           <Text style={styles.cardName} size={14} numberOfLines={1}>{sub.name || sub.url}</Text>
           <Text
@@ -251,8 +255,26 @@ export default forwardRef<SourceSubscriptionManagerType, SourceSubscriptionManag
   })
 
   return (
-    <Dialog ref={dialogRef} title={t('setting_other_source_update_manager_title')} height="74%" onHide={() => { setShowAdd(false) }}>
-      <View style={styles.body}>
+    <Modal
+      animationType="fade"
+      transparent
+      hardwareAccelerated
+      statusBarTranslucent
+      visible={visible}
+      onRequestClose={close}
+    >
+      <View style={styles.overlay}>
+        <Pressable style={styles.backdrop} onPress={close} />
+        <View style={{ ...styles.box, backgroundColor: theme['c-content-background'] }}>
+          <View style={{ ...styles.header, backgroundColor: theme['c-primary-light-100-alpha-100'] }}>
+            <Text style={styles.headerTitle} size={13} color={theme['c-primary-light-1000']} numberOfLines={1}>
+              {t('setting_other_source_update_manager_title')}
+            </Text>
+            <Pressable style={styles.closeBtn} onPress={close}>
+              <Text size={16} color={theme['c-primary-light-1000']}>×</Text>
+            </Pressable>
+          </View>
+          <View style={styles.body}>
         <View style={styles.toolbar}>
           <Text style={styles.toolbarText} size={12} color={theme['c-500']} numberOfLines={1}>
             {t('setting_other_source_update_sub_summary', { total: subList.length, enabled: enabledCount })}
@@ -296,12 +318,54 @@ export default forwardRef<SourceSubscriptionManagerType, SourceSubscriptionManag
         >
           {cardList.length ? cardList : <Text size={12} color={theme['c-500']}>{t('setting_other_source_update_sub_empty')}</Text>}
         </ScrollView>
+          </View>
+        </View>
       </View>
-    </Dialog>
+    </Modal>
   )
 })
 
 const styles = createStyle({
+  overlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(50,50,50,.3)',
+  },
+  box: {
+    maxWidth: '90%',
+    minWidth: '60%',
+    height: '74%',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  header: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 26,
+  },
+  headerTitle: {
+    flexGrow: 1,
+    flexShrink: 1,
+    paddingLeft: 8,
+  },
+  closeBtn: {
+    flexGrow: 0,
+    flexShrink: 0,
+    width: 34,
+    height: 26,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   body: {
     flexGrow: 1,
     flexShrink: 1,
