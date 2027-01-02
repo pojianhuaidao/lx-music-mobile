@@ -27,3 +27,36 @@ export const SOURCE_MANIFEST_TIMEOUT = 15000
 export const SOURCE_SCRIPT_TIMEOUT = 60000
 /** 脚本体积上限，超过视为异常（与在线导入的限制一致） */
 export const SOURCE_SCRIPT_MAX_SIZE = 9000000
+
+/**
+ * 订阅源：一条订阅 = 一个清单地址。用户可以同时挂多条，各自独立检查与更新。
+ */
+export interface SourceSubscription {
+  /** 稳定 id，用于区分绑定关系与列表项 */
+  id: string
+  /** 显示名称，添加时可留空，拉取清单后自动补成清单里的名字 */
+  name: string
+  /** 清单地址 */
+  url: string
+  /** 是否参与检查/自动更新 */
+  enabled: boolean
+  /** 内置订阅源不允许删除，只能停用 */
+  builtin?: boolean
+}
+
+/** 默认订阅源：隔壁洛雪校验器产出的合并音源清单 */
+export const DEFAULT_SOURCE_SUBSCRIPTIONS: SourceSubscription[] = [
+  {
+    id: 'lxsourceforge-merged',
+    name: '聚合音源（LXSourceForge 合并版）',
+    url: DEFAULT_SOURCE_UPDATE_URL,
+    enabled: true,
+    builtin: true,
+  },
+]
+
+/** 生成订阅源 id */
+export const createSubscriptionId = () => `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+
+/** 复制一份默认订阅源，避免多处引用同一对象 */
+export const cloneDefaultSubscriptions = (): SourceSubscription[] => DEFAULT_SOURCE_SUBSCRIPTIONS.map(item => ({ ...item }))

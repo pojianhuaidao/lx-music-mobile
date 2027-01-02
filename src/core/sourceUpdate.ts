@@ -13,13 +13,16 @@ import {
   SOURCE_SCRIPT_MAX_SIZE,
   SOURCE_SCRIPT_TIMEOUT,
   SOURCE_UPDATE_URL_MIRRORS,
+  cloneDefaultSubscriptions,
+  type SourceSubscription,
 } from '@/config/sourceUpdate'
 
 /**
  * 音源订阅更新。
  *
- * 机制与「应用更新」一致：订阅清单（JSON）里带最新版本号与脚本下载地址，客户端只比较版本号，
- * 发现更高版本时下载脚本并在应用内就地替换对应音源（音源 id 不变），无需用户重新导入脚本。
+ * 机制与「应用更新」一致：每个订阅源对应一个清单（JSON），清单里带最新版本号与脚本下载地址，
+ * 客户端只比较版本号，发现更高版本时下载脚本并在应用内就地替换对应音源（音源 id 不变），
+ * 无需用户重新导入脚本。订阅源可以同时挂多条，各自独立检查、独立更新。
  *
  * 与应用更新的区别：
  * - 应用更新只更新 APK 本体，音源更新只更新单个音源脚本，二者互不影响；
@@ -63,10 +66,22 @@ export interface SourceUpdateResult {
   error?: string
 }
 
+/** 单个订阅源的检查结果，供设置页列表逐条展示 */
+export interface SourceUpdateEntry extends SourceUpdateResult {
+  /** 订阅源 id */
+  subId: string
+  /** 订阅源名称 */
+  subName: string
+  /** 订阅源清单地址 */
+  subUrl: string
+}
+
 // 上次检查日期，用于「每天最多检查一次」
 const LAST_CHECK_DATE_KEY = 'sourceUpdate:lastCheckDate'
-// 订阅与本地音源的绑定关系，避免每次按名字/仓库重新猜
-const BINDING_KEY = 'sourceUpdate:binding'
+// 订阅与本地音源的绑定关系（按订阅源区分），避免每次按名字/仓库重新猜
+const BINDING_KEY_PREFIX = 'sourceUpdate:binding:'
+// 旧版本单一订阅时的绑定键，仅用于迁移读取
+const LEGACY_BINDING_KEY = 'sourceUpdate:binding'
 
 let isAutoCheckStarted = false
 
@@ -75,10 +90,15 @@ const getToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-const getSubscribeUrl = () => {
-  const url = (settingState.setting['source.updateUrl'] ?? '').trim()
-  return url || DEFAULT_SOURCE_UPDATE_URL
+/** 读取订阅源列表：配置缺失或为空时回落到默认订阅源 */
+export const getSubscriptions = (): SourceSubscription[] => {
+  const list = settingState.setting['source.subscriptions']
+  if (!Array.isArray(list) || !list.length) return cloneDefaultSubscriptions()
+  return list.filter(item => !!item?.url)
 }
+
+/** 读取启用的订阅源 */
+export const getEnabledSubscriptions = (): SourceSubscription[] => getSubscriptions().filter(item => item.enabled)
 
 /**
  * 版本比较（支持 `1.8.0-lite` 这类带后缀的版本）：
@@ -166,22 +186,25 @@ const parseManifest = (input: string | Record<string, any>): SourceManifest => {
   }
 }
 
-/** 拉取订阅清单：自定义地址失败时，若仍是默认订阅则依次尝试备用地址 */
-const fetchManifest = async(): Promise<SourceManifest> => {
-  const primary = getSubscribeUrl()
+/**
+ * 拉取指定订阅源的清单。
+ * 只有默认订阅源才会套用备用地址（自定义地址视为用户自建，不猜镜像）。
+ */
+const fetchManifest = async(url: string): Promise<SourceManifest> => {
+  const primary = url.trim() || DEFAULT_SOURCE_UPDATE_URL
   const candidates = [primary]
   if (primary === DEFAULT_SOURCE_UPDATE_URL) candidates.push(...SOURCE_UPDATE_URL_MIRRORS)
 
   let lastError: unknown
-  for (const url of candidates) {
+  for (const candidate of candidates) {
     try {
-      const text = await fetchManifestBody(withCacheBuster(url), SOURCE_MANIFEST_TIMEOUT)
+      const text = await fetchManifestBody(withCacheBuster(candidate), SOURCE_MANIFEST_TIMEOUT)
       const manifest = parseManifest(text)
-      console.log('[sourceUpdate] manifest loaded', url, manifest.version)
+      console.log('[sourceUpdate] manifest loaded', candidate, manifest.version)
       return manifest
     } catch (error) {
       lastError = error
-      console.log('[sourceUpdate] manifest failed', url, error)
+      console.log('[sourceUpdate] manifest failed', candidate, error)
     }
   }
   throw lastError ?? new Error('manifest unavailable')
@@ -192,9 +215,12 @@ interface SourceBinding {
   apiId: string
 }
 
-const readBinding = async(): Promise<SourceBinding | null> => {
+const getBindingKey = (subId: string) => `${BINDING_KEY_PREFIX}${subId}`
+
+const readBinding = async(subId: string): Promise<SourceBinding | null> => {
   try {
-    const raw = await AsyncStorage.getItem(BINDING_KEY)
+    let raw = await AsyncStorage.getItem(getBindingKey(subId))
+    if (!raw && subId === 'lxsourceforge-merged') raw = await AsyncStorage.getItem(LEGACY_BINDING_KEY)
     if (!raw) return null
     const info = JSON.parse(raw) as SourceBinding
     if (!info?.apiId) return null
@@ -204,17 +230,17 @@ const readBinding = async(): Promise<SourceBinding | null> => {
   }
 }
 
-const writeBinding = async(repo: string, apiId: string) => {
+const writeBinding = async(subId: string, repo: string, apiId: string) => {
   try {
-    await AsyncStorage.setItem(BINDING_KEY, JSON.stringify({ repo, apiId }))
+    await AsyncStorage.setItem(getBindingKey(subId), JSON.stringify({ repo, apiId }))
   } catch (error) {
     console.log('[sourceUpdate] write binding failed', error)
   }
 }
 
-const clearBinding = async() => {
+const clearBinding = async(subId: string) => {
   try {
-    await AsyncStorage.removeItem(BINDING_KEY)
+    await AsyncStorage.removeItem(getBindingKey(subId))
   } catch {}
 }
 
@@ -229,21 +255,21 @@ const pickHighestVersion = (list: LX.UserApi.UserApiInfo[]) => {
  * ③ 音源名称与清单名称一致。
  * 命中后写入绑定，后续更新不再依赖名字匹配。
  */
-const findTargetApi = async(manifest: SourceManifest, list: LX.UserApi.UserApiInfo[]) => {
-  const repo = extractRepo(manifest.url) || extractRepo(manifest.versionedUrl ?? '') || extractRepo(getSubscribeUrl())
+const findTargetApi = async(manifest: SourceManifest, list: LX.UserApi.UserApiInfo[], sub: SourceSubscription) => {
+  const repo = extractRepo(manifest.url) || extractRepo(manifest.versionedUrl ?? '') || extractRepo(sub.url)
 
-  const binding = await readBinding()
+  const binding = await readBinding(sub.id)
   if (binding) {
     const bound = list.find(api => api.id === binding.apiId)
     if (bound && (!binding.repo || !repo || binding.repo === repo)) return bound
-    if (!bound) await clearBinding()
+    if (!bound) await clearBinding(sub.id)
   }
 
   if (repo) {
     const byRepo = list.filter(api => extractRepo(api.homepage ?? '') === repo)
     if (byRepo.length) {
       const target = pickHighestVersion(byRepo)
-      await writeBinding(repo, target.id)
+      await writeBinding(sub.id, repo, target.id)
       return target
     }
   }
@@ -251,7 +277,7 @@ const findTargetApi = async(manifest: SourceManifest, list: LX.UserApi.UserApiIn
   const byName = list.filter(api => api.name === manifest.name)
   if (byName.length) {
     const target = pickHighestVersion(byName)
-    await writeBinding(repo, target.id)
+    await writeBinding(sub.id, repo, target.id)
     return target
   }
 
@@ -296,19 +322,21 @@ export const downloadSourceScript = async(manifest: SourceManifest) => {
 }
 
 /**
- * 检查音源更新（不下载脚本）
+ * 检查单个订阅源的音源更新（不下载脚本）
  */
-export const checkSourceUpdate = async(): Promise<SourceUpdateResult> => {
+export const checkSubscriptionSource = async(sub: SourceSubscription): Promise<SourceUpdateEntry> => {
+  const base = { subId: sub.id, subName: sub.name || sub.url, subUrl: sub.url }
   let manifest: SourceManifest
   try {
-    manifest = await fetchManifest()
+    manifest = await fetchManifest(sub.url)
   } catch (error) {
-    return { status: 'error', error: error instanceof Error ? error.message : String(error) }
+    return { ...base, status: 'error', error: error instanceof Error ? error.message : String(error) }
   }
 
-  const target = await findTargetApi(manifest, userApiState.list)
+  const target = await findTargetApi(manifest, userApiState.list, sub)
   if (!target) {
     return {
+      ...base,
       status: 'no-target',
       manifest,
       latestVersion: manifest.version,
@@ -317,6 +345,7 @@ export const checkSourceUpdate = async(): Promise<SourceUpdateResult> => {
   }
 
   return {
+    ...base,
     status: compareSourceVersion(manifest.version, target.version ?? '') > 0 ? 'update' : 'latest',
     manifest,
     apiId: target.id,
@@ -325,6 +354,30 @@ export const checkSourceUpdate = async(): Promise<SourceUpdateResult> => {
     latestVersion: manifest.version,
     notes: manifest.notes,
   }
+}
+
+/**
+ * 检查全部启用的订阅源，返回逐条结果（设置页列表用）
+ */
+export const checkAllSubscriptions = async(): Promise<SourceUpdateEntry[]> => {
+  const subs = getEnabledSubscriptions()
+  if (!subs.length) return []
+  return Promise.all(subs.map(sub => checkSubscriptionSource(sub).catch((error: unknown): SourceUpdateEntry => ({
+    subId: sub.id,
+    subName: sub.name || sub.url,
+    subUrl: sub.url,
+    status: 'error',
+    error: error instanceof Error ? error.message : String(error),
+  }))))
+}
+
+/**
+ * 检查首个启用订阅的音源更新（兼容旧调用）
+ */
+export const checkSourceUpdate = async(): Promise<SourceUpdateResult> => {
+  const subs = getEnabledSubscriptions()
+  if (!subs.length) return { status: 'error', error: 'no subscription enabled' }
+  return checkSubscriptionSource(subs[0])
 }
 
 /**
@@ -343,25 +396,34 @@ export const applySourceUpdate = async(manifest: SourceManifest, apiId: string) 
 }
 
 /**
- * 从订阅清单导入音源（本地没有可更新的目标音源时使用）。
+ * 从指定订阅源导入音源（本地没有可更新的目标音源时使用）。
  * 导入后会写入绑定关系，后续即可自动更新。
  */
-export const importSourceFromSubscription = async() => {
-  const manifest = await fetchManifest()
+export const importSourceFromSubscriptionFor = async(sub: SourceSubscription) => {
+  const manifest = await fetchManifest(sub.url)
   const script = await downloadSourceScript(manifest)
   await importUserApi(script)
-  const repo = extractRepo(manifest.url) || extractRepo(getSubscribeUrl())
+  const repo = extractRepo(manifest.url) || extractRepo(sub.url)
   const list = userApiState.list
   const created = list.find(api => extractRepo(api.homepage ?? '') === repo) ?? list[list.length - 1]
   if (created) {
-    await writeBinding(repo, created.id)
+    await writeBinding(sub.id, repo, created.id)
     if (!settingState.setting['common.apiSource']) setApiSource(created.id)
   }
   return { manifest, apiInfo: created }
 }
 
 /**
- * 手动检查并（可选）立即更新，用于设置页「检查更新」按钮。
+ * 从首个启用订阅源导入音源（兼容旧调用）
+ */
+export const importSourceFromSubscription = async() => {
+  const subs = getEnabledSubscriptions()
+  if (!subs.length) throw new Error('no subscription enabled')
+  return importSourceFromSubscriptionFor(subs[0])
+}
+
+/**
+ * 手动检查并（可选）立即更新首个启用订阅源，用于旧调用路径。
  * @returns 检查结果；status=update 且 autoApply=true 时返回更新后的结果
  */
 export const runSourceUpdate = async(options: { autoApply?: boolean } = {}) => {
@@ -376,7 +438,7 @@ export const runSourceUpdate = async(options: { autoApply?: boolean } = {}) => {
 /**
  * 启动后自动检查音源更新（与应用更新同一节奏）：
  * 延迟 3 秒执行，不阻塞首屏；每天最多一次；失败不记日期以便下次重试；
- * 检测到新版本时静默更新并 toast 告知，不弹窗打断。
+ * 检测到新版本时静默更新并 toast 告知，不弹窗打断。多条订阅源逐条更新。
  */
 export const initSourceUpdateCheck = () => {
   if (isAutoCheckStarted) return
@@ -389,16 +451,25 @@ export const initSourceUpdateCheck = () => {
         console.log('[sourceUpdate] already checked today, skip')
         return
       }
-      const result = await checkSourceUpdate()
-      if (result.status === 'error') return
+      const subs = getEnabledSubscriptions()
+      if (!subs.length) return
+      const entries = await checkAllSubscriptions()
+      if (entries.every(entry => entry.status === 'error')) return
       await AsyncStorage.setItem(LAST_CHECK_DATE_KEY, today)
-      if (result.status !== 'update' || !result.manifest || !result.apiId) return
-      console.log('[sourceUpdate] update found', result.localVersion, '->', result.latestVersion)
-      const info = await applySourceUpdate(result.manifest, result.apiId)
-      toast(createI18n().t('setting_other_source_update_done', {
-        name: info.name,
-        version: info.version,
-      }))
+      const pending = entries.filter(entry => entry.status === 'update' && entry.manifest && entry.apiId)
+      if (!pending.length) return
+      for (const entry of pending) {
+        try {
+          console.log('[sourceUpdate] update found', entry.subName, entry.localVersion, '->', entry.latestVersion)
+          const info = await applySourceUpdate(entry.manifest!, entry.apiId!)
+          toast(createI18n().t('setting_other_source_update_done', {
+            name: info.name,
+            version: info.version,
+          }))
+        } catch (error) {
+          console.error('音源自动更新失败', error)
+        }
+      }
     } catch (error) {
       console.error('音源自动更新失败', error)
     }

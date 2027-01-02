@@ -487,6 +487,13 @@ declare global {
        * 音源更新订阅清单地址（JSON），固定不变，发版只改清单内容
        */
       'source.updateUrl': string
+      'source.subscriptions': Array<{
+        id: string
+        name: string
+        url: string
+        enabled: boolean
+        builtin?: boolean
+      }>
     }
   }
 }
