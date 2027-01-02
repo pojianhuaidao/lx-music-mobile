@@ -42,10 +42,12 @@ export default memo(() => {
     ? subscriptions
     : cloneDefaultSubscriptions()
 
+  // 订阅源增删或启停后，之前的结果已不对应当前启用列表；仅改名不影响结果有效性
+  const subKey = subList.map(item => `${item.id}:${item.enabled ? 1 : 0}`).join('|')
+
   useEffect(() => {
-    // 订阅源列表变化后，之前的结果可能已经不对应当前列表
     setEntries(null)
-  }, [subscriptions])
+  }, [subKey])
 
   const saveSubscriptions = useCallback((list: SourceSubscription[]) => {
     updateSetting({ 'source.subscriptions': list })

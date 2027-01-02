@@ -333,10 +333,14 @@ export const checkSubscriptionSource = async(sub: SourceSubscription): Promise<S
     return { ...base, status: 'error', error: error instanceof Error ? error.message : String(error) }
   }
 
+  // 订阅源名称允许留空，此时用清单里的名称显示更直观
+  const subName = sub.name || manifest.name || sub.url
+
   const target = await findTargetApi(manifest, userApiState.list, sub)
   if (!target) {
     return {
       ...base,
+      subName,
       status: 'no-target',
       manifest,
       latestVersion: manifest.version,
@@ -346,6 +350,7 @@ export const checkSubscriptionSource = async(sub: SourceSubscription): Promise<S
 
   return {
     ...base,
+    subName,
     status: compareSourceVersion(manifest.version, target.version ?? '') > 0 ? 'update' : 'latest',
     manifest,
     apiId: target.id,
