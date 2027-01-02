@@ -1,17 +1,17 @@
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
 import Button from '../../components/Button'
 import CheckBoxItem from '../../components/CheckBoxItem'
 import Text from '@/components/common/Text'
-import Input from '@/components/common/Input'
+import SourceSubscriptionManager, { type SourceSubscriptionManagerType } from './SourceSubscriptionManager'
 import { useTheme } from '@/store/theme/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import { createStyle, toast } from '@/utils/tools'
-import { cloneDefaultSubscriptions, createSubscriptionId, type SourceSubscription } from '@/config/sourceUpdate'
+import { cloneDefaultSubscriptions, type SourceSubscription } from '@/config/sourceUpdate'
 import {
   applySourceUpdate,
   checkAllSubscriptions,
@@ -24,9 +24,7 @@ const formatVersionName = (version?: string) => {
   return /^\d/.test(version) ? `v${version}` : version
 }
 
-const isHttpUrl = (url: string) => /^https?:\/\//i.test(url)
-
-// 音源更新设置：自动检查开关、订阅源列表（可增删启停）、逐条检查与单独更新
+// 音源更新设置：自动检查开关、订阅源汇总、逐条检查与单独更新，订阅源增删启停在管理窗口内完成
 export default memo(() => {
   const t = useI18n()
   const theme = useTheme()
@@ -34,9 +32,7 @@ export default memo(() => {
   const subscriptions = useSettingValue('source.subscriptions')
   const [entries, setEntries] = useState<SourceUpdateEntry[] | null>(null)
   const [isBusy, setIsBusy] = useState(false)
-  const [showManage, setShowManage] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newUrl, setNewUrl] = useState('')
+  const managerRef = useRef<SourceSubscriptionManagerType>(null)
 
   const subList: SourceSubscription[] = Array.isArray(subscriptions) && subscriptions.length
     ? subscriptions
@@ -56,41 +52,6 @@ export default memo(() => {
   const handleAutoUpdateChange = useCallback((value: boolean) => {
     updateSetting({ 'source.autoUpdate': value })
   }, [])
-
-  const handleToggleSub = useCallback((id: string, enabled: boolean) => {
-    saveSubscriptions(subList.map(item => item.id === id ? { ...item, enabled } : item))
-  }, [subList, saveSubscriptions])
-
-  const handleRemoveSub = useCallback((id: string) => {
-    saveSubscriptions(subList.filter(item => item.id !== id))
-    toast(t('setting_other_source_update_sub_removed'))
-  }, [subList, saveSubscriptions, t])
-
-  const handleAddSub = useCallback(() => {
-    const url = newUrl.trim()
-    if (!isHttpUrl(url)) {
-      toast(t('setting_other_source_update_sub_invalid'))
-      return
-    }
-    if (subList.some(item => item.url.trim() === url)) {
-      toast(t('setting_other_source_update_sub_exists'))
-      return
-    }
-    saveSubscriptions([...subList, {
-      id: createSubscriptionId(),
-      name: newName.trim(),
-      url,
-      enabled: true,
-    }])
-    setNewName('')
-    setNewUrl('')
-    toast(t('setting_other_source_update_sub_added'))
-  }, [newName, newUrl, subList, saveSubscriptions, t])
-
-  const handleRestoreSubs = useCallback(() => {
-    saveSubscriptions(cloneDefaultSubscriptions())
-    toast(t('setting_other_source_update_sub_restored'))
-  }, [saveSubscriptions, t])
 
   const handleCheck = useCallback(async() => {
     if (isBusy) return
@@ -223,8 +184,8 @@ export default memo(() => {
             {t('setting_other_source_update_apply_all')}
           </Button>
         ) : null}
-        <Button onPress={() => { setShowManage(!showManage) }}>
-          {showManage ? t('setting_other_source_update_sub_manage_close') : t('setting_other_source_update_sub_manage')}
+        <Button onPress={() => { managerRef.current?.setVisible(true) }}>
+          {t('setting_other_source_update_sub_manage')}
         </Button>
       </View>
 
@@ -256,50 +217,11 @@ export default memo(() => {
           : null
       }
 
-      {
-        showManage
-          ? (
-              <View style={styles.manage}>
-                <Text style={styles.sectionTitle} size={13}>{t('setting_other_source_update_sub_manage')}</Text>
-                {
-                  subList.length
-                    ? subList.map(sub => (
-                        <View key={sub.id} style={styles.item}>
-                          <View style={styles.itemInfo}>
-                            <Text size={13} numberOfLines={1}>{sub.name || sub.url}</Text>
-                            <Text style={styles.itemDesc} size={11} color={theme['c-500']} numberOfLines={1}>{sub.url}</Text>
-                          </View>
-                          <View style={styles.itemActions}>
-                            <Button onPress={() => { handleToggleSub(sub.id, !sub.enabled) }}>
-                              {sub.enabled ? t('setting_other_source_update_sub_disable') : t('setting_other_source_update_sub_enable')}
-                            </Button>
-                            {sub.builtin ? null : <Button onPress={() => { handleRemoveSub(sub.id) }}>{t('setting_other_source_update_sub_delete')}</Button>}
-                          </View>
-                        </View>
-                      ))
-                    : <Text style={styles.desc} size={12} color={theme['c-500']}>{t('setting_other_source_update_sub_empty')}</Text>
-                }
-                <Input
-                  value={newName}
-                  onChangeText={setNewName}
-                  placeholder={t('setting_other_source_update_sub_name_placeholder')}
-                  style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-                />
-                <Input
-                  value={newUrl}
-                  onChangeText={setNewUrl}
-                  placeholder={t('setting_other_source_update_sub_url_placeholder')}
-                  style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-                  onSubmitEditing={handleAddSub}
-                />
-                <View style={styles.btnRow}>
-                  <Button onPress={handleAddSub}>{t('setting_other_source_update_sub_add')}</Button>
-                  <Button onPress={handleRestoreSubs}>{t('setting_other_source_update_sub_restore')}</Button>
-                </View>
-              </View>
-            )
-          : null
-      }
+      <SourceSubscriptionManager
+        ref={managerRef}
+        subList={subList}
+        saveSubscriptions={saveSubscriptions}
+      />
     </SubTitle>
   )
 })
@@ -348,15 +270,5 @@ const styles = createStyle({
   itemActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-  },
-  manage: {
-    marginBottom: 12,
-  },
-  input: {
-    flexGrow: 1,
-    flexShrink: 1,
-    borderRadius: 4,
-    maxWidth: 420,
-    marginBottom: 10,
   },
 })
