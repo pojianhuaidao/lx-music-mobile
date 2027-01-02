@@ -101,23 +101,21 @@ export default () => {
 
   return (
     <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
-      <View onStartShouldSetResponder={() => true}>
-        {
-          userApiList.length
-            ? userApiList.map((item) => {
-              return (
-              <ListItem
-                key={item.id}
-                item={item}
-                activeId={apiSource}
-                onRemove={handleRemove}
-                onChangeAllowShowUpdateAlert={handleChangeAllowShowUpdateAlert}
-              />
-              )
-            })
-            : <Text style={styles.tipText} color={theme['c-font-label']}>{t('user_api_empty')}</Text>
-        }
-      </View>
+      {
+        userApiList.length
+          ? userApiList.map((item) => {
+            return (
+            <ListItem
+              key={item.id}
+              item={item}
+              activeId={apiSource}
+              onRemove={handleRemove}
+              onChangeAllowShowUpdateAlert={handleChangeAllowShowUpdateAlert}
+            />
+            )
+          })
+          : <Text style={styles.tipText} color={theme['c-font-label']}>{t('user_api_empty')}</Text>
+      }
     </ScrollView>
   )
 }
@@ -127,6 +125,7 @@ const styles = createStyle({
   scrollView: {
     paddingHorizontal: 7,
     flexGrow: 0,
+    maxHeight: 260,
   },
   list: {
     paddingBottom: 15,

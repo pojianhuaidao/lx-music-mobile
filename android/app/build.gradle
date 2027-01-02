@@ -217,6 +217,11 @@ android {
             keyPassword 'android'
         }
     }
+    lint {
+        // release 出包不做 lint vitals 检查：本机 lint 解析依赖版本时会崩溃（For input string: "37.1"）
+        checkReleaseBuilds false
+        abortOnError false
+    }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug

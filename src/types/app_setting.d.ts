@@ -477,6 +477,16 @@ declare global {
        * 下载前会并发探测各镜像速度，按实测速度排序后优先使用最快的可用镜像
        */
       'update.mirrors': string[]
+
+      /**
+       * 是否启用音源自动更新：启动后延迟检查订阅清单，检测到更高版本时在应用内直接更新该音源
+       */
+      'source.autoUpdate': boolean
+
+      /**
+       * 音源更新订阅清单地址（JSON），固定不变，发版只改清单内容
+       */
+      'source.updateUrl': string
     }
   }
 }

@@ -1,5 +1,5 @@
 import { action, state } from '@/store/userApi'
-import { addUserApi, getUserApiScript, removeUserApi as removeUserApiFromStore, setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore } from '@/utils/data'
+import { addUserApi, getUserApiScript, removeUserApi as removeUserApiFromStore, setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore, updateUserApiScript as updateUserApiScriptFromStore } from '@/utils/data'
 import { destroy, loadScript } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { armUserApiInitWatchdog, userApiInitWatchdog } from '@/core/userApiWatchdog'
@@ -38,6 +38,17 @@ export const importUserApi = async(script: string) => {
 export const removeUserApi = async(ids: string[]) => {
   const list = await removeUserApiFromStore(ids)
   action.setUserApiList(list)
+}
+
+/**
+ * 就地替换指定音源的脚本（音源订阅更新使用），并同步刷新列表中的元信息。
+ * @returns 更新后的音源信息；目标 id 已不存在时返回 null
+ */
+export const updateUserApiScript = async(id: string, script: string) => {
+  const info = await updateUserApiScriptFromStore(id, script)
+  if (!info) return null
+  action.updateUserApi(info)
+  return info
 }
 
 export const setUserApiAllowShowUpdateAlert = async(id: string, enable: boolean) => {

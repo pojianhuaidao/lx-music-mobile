@@ -45,3 +45,28 @@ allprojects {
         mavenCentral()
     }
 }
+
+// === Windows 长路径规避 ===
+// 项目路径 + node_modules/<模块>/lib/android/app/build/intermediates/... 会超过 260 字符（MAX_PATH），
+// 导致 Gradle 的 javac 任务无法清理旧输出目录（Unable to delete directory）。
+// 这里把 node_modules 下各 RN 原生模块的 build 目录重定向到短路径，产物仍由 Gradle 依赖图正常解析。
+def shortBuildRoot = file("D:/lxbuild")
+def isWindowsHost = System.getProperty("os.name").toLowerCase().contains("windows")
+if (isWindowsHost) {
+    subprojects { subproject ->
+        def projectPath = subproject.projectDir.absolutePath.replace('\\', '/')
+        if (projectPath.contains('/node_modules/')) {
+            def safeName = subproject.name.replaceAll('[^A-Za-z0-9_.-]', '_')
+            subproject.buildDir = new File(shortBuildRoot, safeName)
+        }
+    }
+}
+
+// === release 构建关闭 lint vitals ===
+// 部分依赖的 lint 分析在本机 AGP/lint 组合下会崩溃（For input string: "37.1"），
+// release 出包不需要 lint vitals，统一关闭避免打包中断。
+subprojects { subproject ->
+    subproject.tasks.whenTaskAdded { task ->
+        if (task.name.startsWith('lintVital')) task.enabled = false
+    }
+}

@@ -1,4 +1,5 @@
 import { DEFAULT_UPDATE_MIRRORS } from './updateMirrors'
+import { DEFAULT_SOURCE_UPDATE_URL } from './sourceUpdate'
 
 const defaultSetting: LX.AppSetting = {
   version: '2.2',
@@ -111,6 +112,12 @@ const defaultSetting: LX.AppSetting = {
   'update.autoDownload': true,
   // 更新包下载镜像候选（空字符串表示直连 GitHub），下载前会并发测速按速度排序
   'update.mirrors': [...DEFAULT_UPDATE_MIRRORS],
+
+  // 音源订阅更新：与应用更新同一套节奏（启动后延迟检查、每天最多一次），
+  // 检测到订阅清单版本更高时在应用内就地更新该音源脚本，不打断当前播放
+  'source.autoUpdate': true,
+  // 音源更新清单地址（JSON 清单，固定不变，发版只改清单内容）
+  'source.updateUrl': DEFAULT_SOURCE_UPDATE_URL,
 }
 
 

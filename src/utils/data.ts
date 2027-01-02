@@ -478,6 +478,31 @@ export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo>
 }
 
 /**
+ * 就地更新已导入音源的脚本（音源订阅更新使用）。
+ * - 保持 id 不变，只替换脚本和脚本头解析出的元信息（name/description/version/homepage 等），
+ *   避免每次更新都新增一条重复音源、或把用户当前选中的音源切走；
+ * - 保留原有的 allowShowUpdateAlert 开关状态；
+ * - 脚本无合法注释头（@name 等元信息块）时按导入失败处理。
+ * @returns 更新后的音源信息；目标 id 不存在时返回 null
+ */
+export const updateUserApiScript = async(id: string, script: string): Promise<LX.UserApi.UserApiInfo | null> => {
+  const result = /^\/\*[\S|\s]+?\*\//.exec(script)
+  if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+  if (!userApis.length) await getUserApiList()
+  const target = userApis.find(api => api.id === id)
+  if (!target) return null
+
+  const scriptInfo = matchInfo(result[0])
+  scriptInfo.name ||= target.name
+  Object.assign(target, scriptInfo)
+  await saveDataMultiple([
+    [userApiPrefix, userApis],
+    [`${userApiPrefix}${id}`, script],
+  ])
+  return { ...target }
+}
+
+/**
  * 批量导入多个用户音源脚本。
  * - 逐个解析脚本，解析失败的对应位置返回 null 并跳过（不写入、不影响其它脚本）；
  * - 所有成功项合并为一次 saveDataMultiple 写入，减少启动注入内置音源时的 AsyncStorage IPC 次数

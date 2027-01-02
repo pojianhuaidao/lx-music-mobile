@@ -21,6 +21,15 @@ export const addUserApi = (info: LX.UserApi.UserApiInfo) => {
   event.list_changed([...state.list])
 }
 
+// 音源脚本就地更新后刷新列表中的元信息（id 不变，保留列表顺序）
+export const updateUserApi = (info: LX.UserApi.UserApiInfo) => {
+  const targetIndex = state.list.findIndex(api => api.id == info.id)
+  if (targetIndex < 0) return
+  state.list.splice(targetIndex, 1, { ...state.list[targetIndex], ...info })
+
+  event.list_changed([...state.list])
+}
+
 
 export const setUserApiAllowShowUpdateAlert = (id: string, enable: boolean) => {
   const targetIndex = state.list.findIndex(api => api.id == id)
