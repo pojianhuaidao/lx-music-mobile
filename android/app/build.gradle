@@ -139,10 +139,26 @@ android {
         // 构建时注入 CI run number（GitHub Actions 为 GITHUB_RUN_NUMBER，本地构建为 0），用于版本号相同时比较 build 号
         def buildNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "0"
         buildConfigField "int", "BUILD_NUMBER", buildNumber
+
+        // 精简：车机只用中文与英文，去掉依赖库夹带的其余语言资源（不影响中英文显示）
+        resourceConfigurations.addAll(["zh", "en"])
     }
 
     buildFeatures {
         buildConfig = true
+    }
+
+    packagingOptions {
+        resources {
+            // 精简：以下均为构建期/依赖库里夹带的元数据，运行期用不到
+            excludes += [
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "META-INF/*.kotlin_module",
+                "META-INF/version-control-info.textproto",
+                "META-INF/com/android/build/gradle/app-metadata.properties",
+            ]
+        }
     }
 
     // FFmpeg 音频桥接（方案A）：仅在从源码编译时挂载 CMake；
@@ -210,6 +226,8 @@ android {
             // see https://reactnative.dev/docs/signed-apk-android.
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
+            // 精简：R8 已开启，再打开资源压缩，移除未被引用的 res 条目
+            shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
 
             signingConfig signingConfigs.release

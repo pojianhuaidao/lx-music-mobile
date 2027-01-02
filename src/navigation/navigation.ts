@@ -3,7 +3,6 @@ import { Navigation } from 'react-native-navigation'
 
 import {
   HOME_SCREEN,
-  PLAY_DETAIL_SCREEN,
   SONGLIST_DETAIL_SCREEN,
   COMMENT_SCREEN,
   IMMERSIVE_LYRIC_SCREEN,
@@ -87,44 +86,14 @@ export async function pushHomeScreen() {
   })
 }
 export function pushPlayDetailScreen(componentId: string, skipAnimation = false) {
-  /*
-    Navigation.setDefaultOptions({
-      topBar: {
-        background: {
-          color: '#039893',
-        },
-        title: {
-          color: 'white',
-        },
-        backButton: {
-          title: '', // Remove previous screen name from back button
-          color: 'white',
-        },
-        buttonColor: 'white',
-      },
-      statusBar: {
-        style: 'light',
-      },
-      layout: {
-        orientation: ['portrait'],
-      },
-      bottomTabs: {
-        titleDisplayMode: 'alwaysShow',
-      },
-      bottomTab: {
-        textColor: 'gray',
-        selectedTextColor: 'black',
-        iconColor: 'gray',
-        selectedIconColor: 'black',
-      },
-    })
-  */
   requestAnimationFrame(() => {
     const theme = themeState.theme
-
+    // 改造成「歌词详情即沉浸」：入口直接推沉浸歌词页，普通播放页不再进栈，
+    // 用户不必先打开普通歌词页再点一次「沉浸」；返回即回到打开前的页面，不会残留普通歌词页。
+    // 沉浸页没有封面图，原先的 sharedElementTransitions 已无目标元素，改用内容整体滑入。
     void Navigation.push(componentId, {
       component: {
-        name: PLAY_DETAIL_SCREEN,
+        name: IMMERSIVE_LYRIC_SCREEN,
         options: {
           topBar: {
             visible: false,
@@ -138,52 +107,21 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            // visible: false,
             backgroundColor: theme['c-content-background'],
           },
           layout: {
-            componentBackgroundColor: 'transparent',
+            // 与沉浸页昼夜舞台同色，避免切换瞬间露出底色差异
+            componentBackgroundColor: theme.isDark ? '#05070D' : '#F4F7FC',
           },
           animations: {
             push: skipAnimation ? {} : {
-              sharedElementTransitions: [
-                {
-                  fromId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  toId: NAV_SHEAR_NATIVE_IDS.playDetail_pic,
-                  interpolation: { type: 'spring' },
+              content: {
+                translationX: {
+                  from: windowSizeTools.getSize().width,
+                  to: 0,
+                  duration: 300,
                 },
-              ],
-              elementTransitions: [
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.playDetail_header,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationY: {
-                    from: -32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-                {
-                  id: NAV_SHEAR_NATIVE_IDS.playDetail_player,
-                  alpha: {
-                    from: 0, // We don't declare 'to' value as that is the element's current alpha value, here we're essentially animating from 0 to 1
-                    duration: 300,
-                  },
-                  translationY: {
-                    from: 32, // Animate translationY from 16dp to 0dp
-                    duration: 300,
-                  },
-                },
-              ],
-              // content: {
-              //   translationX: {
-              //     from: windowSizeTools.getSize().width,
-              //     to: 0,
-              //     duration: 300,
-              //   },
-              // },
+              },
             },
             pop: {
               content: {
@@ -318,15 +256,15 @@ export function pushImmersiveLyricScreen(componentId: string) {
           statusBar: {
             drawBehind: true,
             visible: true,
-            // 沉浸页固定深色背景，状态栏恒定用浅色图标
-            style: 'light',
+            // 沉浸页随昼夜舞台变色，状态栏图标也要跟着反转
+            style: getStatusBarStyle(themeState.theme.isDark),
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            backgroundColor: '#05070D',
+            backgroundColor: themeState.theme.isDark ? '#05070D' : '#F4F7FC',
           },
           layout: {
-            componentBackgroundColor: '#05070D',
+            componentBackgroundColor: themeState.theme.isDark ? '#05070D' : '#F4F7FC',
           },
           animations: {
             push: {

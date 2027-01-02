@@ -1,12 +1,14 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native'
 import { Canvas, Circle, Rect, Group, LinearGradient, RadialGradient, vec } from '@shopify/react-native-skia'
+import { Navigation } from 'react-native-navigation'
 import { useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated'
 
 import Text from '@/components/common/Text'
 import { Icon } from '@/components/common/Icon'
 import { pop } from '@/navigation'
 import { DEFAULT_SKIN_ID, useSkin } from '@/skin'
+import { useIsDark } from '@/skin/useSkinMode'
 import { useKit } from '@/skin/kit/env'
 import { useIsPlay, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
 import { togglePlay, playNext, playPrev } from '@/core/player/player'
@@ -139,6 +141,67 @@ const toReadableAccent = (hex: string, fallback: string): string => {
 /** 改造前写死的蓝紫高亮（默认皮肤必须完全沿用这个原值及其 0.72 / 0.18 / 0.45 透明度） */
 const FALLBACK_ACCENT = '#8FB6FF'
 
+/**
+ * 沉浸舞台配色
+ *
+ * 改造前沉浸页把「近黑舞台」写死在页面里，车机白天模式下依然是一片黑。
+ * 这里把底色、文字、进度条、图标全部收进舞台配色，由昼夜模式选一套：
+ * - 夜间沿用改造前的 #05070D 近黑底 + screen 混色，逐值与老版本一致；
+ * - 白天换成雾白底 + multiply 混色（浅底上用 screen 会把光斑冲成一片白），
+ *   光斑透明度整体压到 0.55，避免白底被染成大色块。
+ * 色相来源仍然是当前皮肤，昼夜只决定舞台明暗，不改变皮肤归属。
+ */
+type Stage = {
+  /** 背景线性渐变三色标 */
+  bgStart: string
+  bgMid: string
+  bgEnd: string
+  /** 主文字（歌名 / 控制图标） */
+  textPrimary: string
+  /** 次文字（歌手名） */
+  textSecondary: string
+  /** 非当前行歌词 */
+  idle: string
+  /** 非当前行歌词的译文 */
+  idleSub: string
+  /** 进度条底槽 */
+  trackBg: string
+  /** 时间文本 */
+  timeText: string
+  /** 光斑混色模式 */
+  blend: 'screen' | 'multiply'
+  /** 光斑透明度倍率 */
+  blobScale: number
+}
+
+const STAGE_DARK: Stage = {
+  bgStart: '#05070D',
+  bgMid: '#0A1020',
+  bgEnd: '#05070D',
+  textPrimary: '#FFFFFF',
+  textSecondary: 'rgba(255,255,255,0.62)',
+  idle: 'rgba(255,255,255,0.5)',
+  idleSub: 'rgba(255,255,255,0.42)',
+  trackBg: 'rgba(255,255,255,0.18)',
+  timeText: 'rgba(255,255,255,0.55)',
+  blend: 'screen',
+  blobScale: 1,
+}
+
+const STAGE_LIGHT: Stage = {
+  bgStart: '#F4F7FC',
+  bgMid: '#E7EEF9',
+  bgEnd: '#F4F7FC',
+  textPrimary: '#12161C',
+  textSecondary: 'rgba(18,22,28,0.62)',
+  idle: 'rgba(18,22,28,0.45)',
+  idleSub: 'rgba(18,22,28,0.36)',
+  trackBg: 'rgba(18,22,28,0.14)',
+  timeText: 'rgba(18,22,28,0.55)',
+  blend: 'multiply',
+  blobScale: 0.55,
+}
+
 /** 页面内的高亮色集合：当前行歌词 / 副歌词 / 进度填充 / 播放键 */
 type HighlightColors = {
   /** 卡拉OK 当前行亮字，同时用于底部进度填充 */
@@ -160,22 +223,25 @@ type HighlightColors = {
  * - 默认皮肤直接用原始蓝 #8FB6FF，各处与改造前逐值一致；
  * - 其余皮肤走 toReadableAccent，保证深底对比度，同时尽量保留品牌色相。
  */
-const useHighlightColors = (): HighlightColors => {
+const useHighlightColors = (isDark: boolean): HighlightColors => {
   const skin = useSkin()
   const env = useKit(skin)
   const brand = env.colors.brand
 
   return useMemo(() => {
+    // 深底上需要提亮才看得清；浅底上再提亮只会被白底吃掉，直接保留品牌色原值
     const active = skin.id === DEFAULT_SKIN_ID
       ? FALLBACK_ACCENT
-      : toReadableAccent(brand, FALLBACK_ACCENT)
+      : (isDark
+        ? toReadableAccent(brand, FALLBACK_ACCENT)
+        : (parseHex(brand) ? brand.trim() : FALLBACK_ACCENT))
     return {
       active,
       activeSub: toRgba(active, 0.72, FALLBACK_ACCENT),
       playFill: toRgba(active, 0.18, FALLBACK_ACCENT),
       playBorder: toRgba(active, 0.45, FALLBACK_ACCENT),
     }
-  }, [skin.id, brand])
+  }, [skin.id, brand, isDark])
 }
 
 /**
@@ -215,7 +281,7 @@ const useBlobPalette = (): BlobPalette => {
 }
 
 /** Skia 动态背景：三层渐变光斑 + 底部呼吸光带 */
-const AuroraBackdrop = memo(({ width, height, blobs }: { width: number, height: number, blobs: BlobPalette }) => {
+const AuroraBackdrop = memo(({ width, height, blobs, stage }: { width: number, height: number, blobs: BlobPalette, stage: Stage }) => {
   const time = useSharedValue(0)
   const x1 = useSharedValue(width * 0.3)
   const y1 = useSharedValue(height * 0.25)
@@ -250,32 +316,33 @@ const AuroraBackdrop = memo(({ width, height, blobs }: { width: number, height: 
   return (
     <Canvas style={StyleSheet.absoluteFill}>
       <Rect x={0} y={0} width={width} height={height}>
-        <LinearGradient start={vec(0, 0)} end={vec(width, height)} colors={['#05070D', '#0A1020', '#05070D']} />
+        <LinearGradient start={vec(0, 0)} end={vec(width, height)} colors={[stage.bgStart, stage.bgMid, stage.bgEnd]} />
       </Rect>
       {/* 三层光斑的色相来自当前皮肤（品牌色 / 次强调色 / 点缀色），
-          alpha 0.55 / 0.50 / 0.34 与半径比例、screen 混合模式都保持改造前的原值，
-          只替换颜色来源，所以层次与呼吸节奏和原来完全一致 */}
-      <Group blendMode="screen">
+          alpha 0.55 / 0.50 / 0.34 与半径比例保持改造前的原值，
+          只替换颜色来源与昼夜混色模式（夜间 screen / 白天 multiply），
+          所以层次与呼吸节奏和原来完全一致 */}
+      <Group blendMode={stage.blend}>
         <Circle cx={x1} cy={y1} r={width * 0.46}>
-          <RadialGradient c={c1} r={width * 0.46} colors={blobStops(blobs.primary, 0.55, FALLBACK_BLOBS.primary)} />
+          <RadialGradient c={c1} r={width * 0.46} colors={blobStops(blobs.primary, 0.55 * stage.blobScale, FALLBACK_BLOBS.primary)} />
         </Circle>
         <Circle cx={x2} cy={y2} r={width * 0.40}>
-          <RadialGradient c={c2} r={width * 0.40} colors={blobStops(blobs.secondary, 0.50, FALLBACK_BLOBS.secondary)} />
+          <RadialGradient c={c2} r={width * 0.40} colors={blobStops(blobs.secondary, 0.50 * stage.blobScale, FALLBACK_BLOBS.secondary)} />
         </Circle>
         <Circle cx={x3} cy={y3} r={width * 0.34}>
-          <RadialGradient c={c3} r={width * 0.34} colors={blobStops(blobs.accent, 0.34, FALLBACK_BLOBS.accent)} />
+          <RadialGradient c={c3} r={width * 0.34} colors={blobStops(blobs.accent, 0.34 * stage.blobScale, FALLBACK_BLOBS.accent)} />
         </Circle>
       </Group>
       {/* 底部呼吸光带原本与第二团光斑同色，跟着同一个色相走，
           否则主题换成暖色后底部仍残留紫调，整页又回到「蓝紫底」的观感；
-          它的 alpha 与呼吸节奏不改 */}
+          它的 alpha 与呼吸节奏不改，只随昼夜压暗 */}
       <Rect x={0} y={height * 0.62} width={width} height={height * 0.38} opacity={breath}>
         <LinearGradient
           start={vec(0, height * 0.62)}
           end={vec(0, height)}
           colors={[
             toRgba(blobs.secondary, 0, FALLBACK_BLOBS.secondary),
-            toRgba(blobs.secondary, 0.22, FALLBACK_BLOBS.secondary),
+            toRgba(blobs.secondary, 0.22 * stage.blobScale, FALLBACK_BLOBS.secondary),
           ]}
         />
       </Rect>
@@ -290,6 +357,8 @@ const KaraokeLine = memo(({
   subText,
   activeColor,
   activeSubColor,
+  idleColor,
+  idleSubColor,
 }: {
   text: string
   ratio: number
@@ -298,6 +367,10 @@ const KaraokeLine = memo(({
   activeColor: string
   /** 当前行副歌词颜色，与亮字同色相、低一档透明度 */
   activeSubColor: string
+  /** 当前行未唱到部分的暗字颜色，跟随昼夜舞台 */
+  idleColor: string
+  /** 当前行未唱到部分的副歌词颜色，跟随昼夜舞台 */
+  idleSubColor: string
 }) => {
   const [lineWidth, setLineWidth] = useState(0)
   const fillRatio = clamp01(ratio)
@@ -309,8 +382,8 @@ const KaraokeLine = memo(({
   return (
     <View style={styles.karaokeWrap}>
       <View style={styles.karaokeInner} onLayout={handleInnerLayout}>
-        <Text style={styles.karaokeIdle} numberOfLines={1}>{text}</Text>
-        <Text style={styles.karaokeIdleSub} numberOfLines={1}>{subText || ' '}</Text>
+        <Text style={[styles.karaokeIdle, { color: idleColor }]} numberOfLines={1}>{text}</Text>
+        <Text style={[styles.karaokeIdleSub, { color: idleSubColor }]} numberOfLines={1}>{subText || ' '}</Text>
         {/* 遮罩挂在文本块内部：文本块宽度本身就是 lineWidth，left: 0 等价于
             「wrap 宽度与 lineWidth 差值的一半」，左缘恒定不动，只有右缘随进度增长；
             内层仍固定 width: lineWidth，亮字与暗字同宽同对齐，才能像素级重合。
@@ -326,16 +399,29 @@ const KaraokeLine = memo(({
   )
 })
 
-const IdleLine = memo(({ text }: { text: string }) => {
+const IdleLine = memo(({ text, color }: { text: string, color: string }) => {
   if (!text) return null
-  return <Text style={styles.idleLine} numberOfLines={1}>{text}</Text>
+  return <Text style={[styles.idleLine, { color }]} numberOfLines={1}>{text}</Text>
 })
 
 export default memo(({ componentId }: { componentId: string }) => {
   const winSize = useWindowSize()
+  // 昼夜舞台：夜间近黑底（改造前原值）、白天雾白底，随系统昼夜 / 跟随系统主题实时切换
+  const isDark = useIsDark()
+  const stage = isDark ? STAGE_DARK : STAGE_LIGHT
   const blobs = useBlobPalette()
   // 高亮色与光斑取自同一套 skin/useKit 入口，默认皮肤在其内部直接短路成原始蓝
-  const highlight = useHighlightColors()
+  const highlight = useHighlightColors(isDark)
+
+  // 昼夜切换时同步原生层配色：沉浸页背景是 Skia 自绘，导航栏与状态栏不会自己跟着变，
+  // 不刷就会在白天模式下露出深色导航栏、并让状态栏图标一直停在浅色
+  useEffect(() => {
+    Navigation.mergeOptions(componentId, {
+      statusBar: { style: isDark ? 'light' : 'dark' },
+      navigationBar: { backgroundColor: stage.bgStart },
+      layout: { componentBackgroundColor: stage.bgStart },
+    })
+  }, [componentId, isDark, stage.bgStart])
   const musicInfo = usePlayerMusicInfo()
   const isPlay = useIsPlay()
   const progress = useProgress()
@@ -374,21 +460,21 @@ export default memo(({ componentId }: { componentId: string }) => {
   const progressRatio = progress.maxPlayTime > 0 ? clamp01(progress.nowPlayTime / progress.maxPlayTime) : 0
 
   return (
-    <View style={styles.container}>
-      <AuroraBackdrop width={winSize.width} height={winSize.height} blobs={blobs} />
+    <View style={[styles.container, { backgroundColor: stage.bgStart }]}>
+      <AuroraBackdrop width={winSize.width} height={winSize.height} blobs={blobs} stage={stage} />
 
       <View style={styles.header}>
         <TouchableOpacity style={styles.headerBtn} onPress={handleBack} activeOpacity={0.6}>
-          <Icon name="chevron-left" color="#FFFFFF" size={22} />
+          <Icon name="chevron-left" color={stage.textPrimary} size={22} />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
-          <Text style={styles.songName} numberOfLines={1}>{musicInfo.name}</Text>
-          <Text style={styles.singerName} numberOfLines={1}>{musicInfo.singer}</Text>
+          <Text style={[styles.songName, { color: stage.textPrimary }]} numberOfLines={1}>{musicInfo.name}</Text>
+          <Text style={[styles.singerName, { color: stage.textSecondary }]} numberOfLines={1}>{musicInfo.singer}</Text>
         </View>
       </View>
 
       <View style={styles.lyricArea} pointerEvents="none">
-        {prevLines.map((text, i) => <IdleLine key={`p${i}`} text={text} />)}
+        {prevLines.map((text, i) => <IdleLine key={`p${i}`} text={text} color={stage.idle} />)}
         {current
           ? (
             <KaraokeLine
@@ -397,36 +483,38 @@ export default memo(({ componentId }: { componentId: string }) => {
               ratio={ratio}
               activeColor={highlight.active}
               activeSubColor={highlight.activeSub}
+              idleColor={stage.idle}
+              idleSubColor={stage.idleSub}
             />
           )
-          : <Text style={styles.emptyTip}>暂无歌词</Text>
+          : <Text style={[styles.emptyTip, { color: stage.idle }]}>暂无歌词</Text>
         }
-        {nextLines.map((text, i) => <IdleLine key={`n${i}`} text={text} />)}
+        {nextLines.map((text, i) => <IdleLine key={`n${i}`} text={text} color={stage.idle} />)}
       </View>
 
       <View style={styles.footer}>
-        <View style={styles.progressTrack}>
+        <View style={[styles.progressTrack, { backgroundColor: stage.trackBg }]}>
           <View
             style={[styles.progressFill, { width: `${progressRatio * 100}%`, backgroundColor: highlight.active }]}
           />
         </View>
         <View style={styles.timeRow}>
-          <Text style={styles.timeText}>{formatTime(progress.nowPlayTime)}</Text>
-          <Text style={styles.timeText}>{formatTime(progress.maxPlayTime)}</Text>
+          <Text style={[styles.timeText, { color: stage.timeText }]}>{formatTime(progress.nowPlayTime)}</Text>
+          <Text style={[styles.timeText, { color: stage.timeText }]}>{formatTime(progress.maxPlayTime)}</Text>
         </View>
         <View style={styles.controlRow}>
           <TouchableOpacity style={styles.ctrlBtn} onPress={() => { void playPrev() }} activeOpacity={0.6}>
-            <Icon name="prevMusic" color="#FFFFFF" size={24} />
+            <Icon name="prevMusic" color={stage.textPrimary} size={24} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.playBtn, { backgroundColor: highlight.playFill, borderColor: highlight.playBorder }]}
             onPress={togglePlay}
             activeOpacity={0.7}
           >
-            <Icon name={isPlay ? 'pause' : 'play'} color="#FFFFFF" size={30} />
+            <Icon name={isPlay ? 'pause' : 'play'} color={stage.textPrimary} size={30} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.ctrlBtn} onPress={() => { void playNext() }} activeOpacity={0.6}>
-            <Icon name="nextMusic" color="#FFFFFF" size={24} />
+            <Icon name="nextMusic" color={stage.textPrimary} size={24} />
           </TouchableOpacity>
         </View>
       </View>
