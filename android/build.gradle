@@ -50,9 +50,9 @@ allprojects {
 // 项目路径 + node_modules/<模块>/lib/android/app/build/intermediates/... 会超过 260 字符（MAX_PATH），
 // 导致 Gradle 的 javac 任务无法清理旧输出目录（Unable to delete directory）。
 // 这里把 node_modules 下各 RN 原生模块的 build 目录重定向到短路径，产物仍由 Gradle 依赖图正常解析。
-def shortBuildRoot = file("D:/lxbuild")
 def isWindowsHost = System.getProperty("os.name").toLowerCase().contains("windows")
 if (isWindowsHost) {
+    def shortBuildRoot = new File("D:/lxbuild")
     subprojects { subproject ->
         def projectPath = subproject.projectDir.absolutePath.replace('\\', '/')
         if (projectPath.contains('/node_modules/')) {
